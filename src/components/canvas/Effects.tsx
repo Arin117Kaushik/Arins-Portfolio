@@ -57,11 +57,15 @@ function AnimatedAberration() {
 export default function Effects() {
   return (
     <EffectComposer>
+      {/* mipmapBlur bleeds a soft blur across the WHOLE frame, not just
+          bright pixels — that's what was hazing the hub cards' grid lines
+          and text into a washed pastel blur. Threshold-gated bloom instead:
+          only genuinely bright pixels (particles, neon edges) glow, and
+          the rest of the frame — card art, text — stays sharp. */}
       <Bloom
-        luminanceThreshold={0.88}
-        luminanceSmoothing={0.08}
-        intensity={0.45}
-        mipmapBlur
+        luminanceThreshold={0.8}
+        luminanceSmoothing={0.2}
+        intensity={0.5}
       />
       <AnimatedAberration />
       <Vignette

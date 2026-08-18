@@ -9,7 +9,7 @@ import {
   windowAlpha,
   worldState,
 } from "@/lib/store";
-import { worldById, type WorldId } from "@/lib/worlds";
+import { WORLDS, worldById, type WorldId } from "@/lib/worlds";
 import {
   identity,
   personalCluster,
@@ -20,6 +20,7 @@ import {
 import Terminal from "./Terminal";
 import DecryptText from "./DecryptText";
 import TiltCard from "./TiltCard";
+import WorkflowDiagram from "./WorkflowDiagram";
 
 // DOM layer for the SAVE FILE structure. Hub whisper, per-world journey
 // captions (fixed slot, ≤12 words, swap in place), and under-construction
@@ -421,6 +422,7 @@ function CampDom() {
                 <div className="mt-1 text-xs leading-relaxed text-dim">
                   {s.line}
                 </div>
+                <WorkflowDiagram stages={s.stages} accent={EMBER} />
                 <div className="mt-2 text-[10px] text-dim/60">
                   {s.stack} · <span style={{ color: EMBER }}>{s.metric}</span>{" "}
                   {s.metricCaption}
@@ -431,14 +433,18 @@ function CampDom() {
             <div className="mt-12 text-[10px] tracking-[0.3em] text-dim/60">
               WORKSHOP
             </div>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              {workCluster.map((w) => (
+            <div className="mt-4 grid gap-5 sm:grid-cols-2">
+              {workCluster.map((w, i) => (
                 <div key={w.name}>
                   <div className="text-xs text-ink">{w.name}</div>
                   <div className="mt-1 text-[11px] leading-relaxed text-dim">
                     {w.line}
                   </div>
-                  <div className="mt-1 text-[10px] text-dim/50">{w.stack}</div>
+                  <WorkflowDiagram
+                    stages={w.stages}
+                    accent={WORLDS[i % WORLDS.length].color}
+                  />
+                  <div className="mt-2 text-[10px] text-dim/50">{w.stack}</div>
                 </div>
               ))}
             </div>

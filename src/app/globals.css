@@ -125,6 +125,20 @@ body {
 }
 
 
+/* Traveling pulse on WorkflowDiagram connectors */
+@keyframes workflow-pulse {
+  0% { transform: translateX(-0.5rem); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateX(2rem); opacity: 0; }
+}
+.workflow-pulse {
+  animation: workflow-pulse 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .workflow-pulse { animation: none; opacity: 0.7; }
+}
+
 /* Custom cursor active: hide the native one everywhere (fine pointers
    only — the class is added by Cursor.tsx after a pointer check) */
 html.custom-cursor,

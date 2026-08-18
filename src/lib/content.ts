@@ -31,6 +31,7 @@ export interface StationContent {
   metricCaption: string;
   side: "left" | "right";
   window: [number, number]; // scroll progress window for the panel
+  stages: string[]; // short workflow-diagram nodes, no real screenshots
 }
 
 export const stations: StationContent[] = [
@@ -44,6 +45,7 @@ export const stations: StationContent[] = [
     metricCaption: "weekly manual lookups eliminated",
     side: "right",
     window: [0.17, 0.33],
+    stages: ["captcha solved", "portal parsed", "sheet updated"],
   },
   {
     id: "classify",
@@ -55,6 +57,7 @@ export const stations: StationContent[] = [
     metricCaption: "messy rows sorted into clean categories",
     side: "left",
     window: [0.4, 0.56],
+    stages: ["600+ rows in", "claude classifies", "80 categories out"],
   },
   {
     id: "gmail",
@@ -66,6 +69,7 @@ export const stations: StationContent[] = [
     metricCaption: "threads monitored on autopilot",
     side: "right",
     window: [0.62, 0.78],
+    stages: ["inbox scanned", "flags raised", "team briefed"],
   },
 ];
 
@@ -81,31 +85,37 @@ export const workCluster = [
     name: "Interstate Estimator",
     line: "AI reads RC documents and screenshots, extracts vehicle data, calculates re-registration tax. Hosted on Railway with OAuth.",
     stack: "Gemini · Apps Script · Railway",
+    stages: ["docs uploaded", "gemini extracts", "tax calculated"],
   },
   {
     name: "Pendency Dashboard",
     line: "600+ open cases, 80-category classification, aging analysis and KPI tiles.",
     stack: "Sheets · Apps Script",
+    stages: ["600+ cases", "auto-classified", "kpi tiles"],
   },
   {
     name: "Reconciliation Engine",
     line: "Cross-references 6 source sheets by phone number; auto-flags payment blockers.",
     stack: "Apps Script v2.1",
+    stages: ["6 sheets", "cross-referenced", "blockers flagged"],
   },
   {
     name: "Agent Dashboards",
     line: "Live performance and revenue tracking for a full sales team — 500+ leads a day.",
     stack: "Sheets · QUERY",
+    stages: ["500+ leads/day", "live tracked", "revenue view"],
   },
   {
     name: "MLS Lead System",
     line: "End-to-end lead management with role-specific views, backups and version control.",
     stack: "Apps Script",
+    stages: ["leads in", "role-routed", "auto-backed up"],
   },
   {
     name: "Billing Reports",
     line: "Fully formula-driven monthly billing across POCs. Zero manual entry.",
     stack: "SUMPRODUCT · DATEVALUE",
+    stages: ["raw usage", "formula-driven", "zero manual entry"],
   },
 ];
 

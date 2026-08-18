@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import WorldAmbient from "./WorldAmbient";
+import Drift from "./Drift";
 
 // WORLD 02 — NEON CITY. Rain-slick data metropolis: tower flats with lit
 // windows, flickering glyph signs, layered scrolling rain, and a giant
@@ -276,9 +277,10 @@ function SkyAndStreet() {
   const sky = useRef<THREE.Mesh>(null);
   const street = useRef<THREE.Mesh>(null);
   const tex = useMemo(() => skylineTexture(), []);
+  // skyline trails camera.x at 0.6x — reads farther away than the towers
   useFrame(({ camera }) => {
     if (sky.current)
-      sky.current.position.set(camera.position.x, 8, camera.position.z - 85);
+      sky.current.position.set(camera.position.x * 0.6, 8, camera.position.z - 85);
     if (street.current)
       street.current.position.set(0, GROUND_Y, camera.position.z - 90);
   });
@@ -329,6 +331,7 @@ export default function NeonCity() {
       <Pulse x={4.6} y={1.8} z={-38} />
       <Pulse x={-4.8} y={2.4} z={-106} />
       <Rain />
+      <Drift color="#6ff2dd" count={18} size={0.08} spread={[6, 3, 12]} speed={0.5} depthOffset={-6} />
       <DataRing />
     </group>
   );

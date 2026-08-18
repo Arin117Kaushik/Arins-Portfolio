@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import WorldAmbient from "./WorldAmbient";
+import Drift from "./Drift";
 
 // WORLD 01 — FRONTIER. Dusk western built from silhouette flats against
 // a gradient sky, the particle field re-tinted to drifting dust by the
@@ -277,10 +278,12 @@ function SkyAndGround() {
   const ground = useRef<THREE.Mesh>(null);
   const tex = useMemo(() => skyTexture(), []);
 
-  // both follow the camera down the corridor so the horizon never ends
+  // both follow the camera down the corridor so the horizon never ends —
+  // the sky trails camera.x at 0.6x so it reads as farther away than the
+  // ground/flats, a cheap depth-of-field parallax with no extra pass
   useFrame(({ camera }) => {
     if (sky.current) {
-      sky.current.position.set(camera.position.x, 9, camera.position.z - 85);
+      sky.current.position.set(camera.position.x * 0.6, 9, camera.position.z - 85);
     }
     if (ground.current) {
       ground.current.position.set(0, GROUND_Y, camera.position.z - 90);
@@ -312,6 +315,7 @@ export default function Frontier() {
       <Horse z={-64} y={-2.15} speed={5.2} offset={0} scale={1} />
       <Horse z={-67} y={-2.2} speed={4.6} offset={0.4} scale={0.85} />
       <Horse z={-70} y={-2.25} speed={5.8} offset={0.75} scale={0.7} />
+      <Drift color="#e8a860" count={20} size={0.1} spread={[6, 2.2, 14]} speed={0.2} depthOffset={-7} />
     </group>
   );
 }

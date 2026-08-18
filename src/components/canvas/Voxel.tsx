@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { scrollState } from "@/lib/store";
 import WorldAmbient from "./WorldAmbient";
+import Drift from "./Drift";
 
 // WORLD 04 — VOXEL PLAINS. A cozy block world that ASSEMBLES as you
 // travel: every block rises and pops into place just ahead of the
@@ -209,9 +210,10 @@ function SkyAndGround() {
   const sky = useRef<THREE.Mesh>(null);
   const ground = useRef<THREE.Mesh>(null);
   const tex = useMemo(() => skyTexture(), []);
+  // sky trails camera.x at 0.6x — reads farther away than the terrain
   useFrame(({ camera }) => {
     if (sky.current)
-      sky.current.position.set(camera.position.x, 9, camera.position.z - 85);
+      sky.current.position.set(camera.position.x * 0.6, 9, camera.position.z - 85);
     if (ground.current)
       ground.current.position.set(0, GROUND_Y - 1, camera.position.z - 90);
   });
@@ -265,6 +267,15 @@ export default function Voxel() {
       <SkyAndGround />
       <Terrain />
       <Birds />
+      <Drift
+        color="#ffe9a8"
+        count={16}
+        size={0.18}
+        spread={[6, 3, 12]}
+        speed={0.3}
+        depthOffset={-7}
+        shape="cube"
+      />
     </group>
   );
 }

@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { scrollState } from "@/lib/store";
 import WorldAmbient from "./WorldAmbient";
+import Drift from "./Drift";
 
 // WORLD 03 — HOLLOW DEPTHS. A vast quiet cavern: silhouette stalactites
 // and stalagmites, hanging roots, bioluminescent mushroom clusters and
@@ -398,10 +399,11 @@ function CavernShell() {
   const floor = useRef<THREE.Mesh>(null);
   const ceil = useRef<THREE.Mesh>(null);
   const tex = useMemo(() => cavernTexture(), []);
-  // the cave travels with the camera so the dark never runs out
+  // the cave travels with the camera so the dark never runs out — the
+  // back wall trails camera.x at 0.6x, reading farther away than the teeth
   useFrame(({ camera }) => {
     if (back.current)
-      back.current.position.set(camera.position.x, 2, camera.position.z - 85);
+      back.current.position.set(camera.position.x * 0.6, 2, camera.position.z - 85);
     if (floor.current)
       floor.current.position.set(0, GROUND_Y, camera.position.z - 90);
     if (ceil.current)
@@ -452,6 +454,7 @@ export default function Depths() {
       <Wisp x={-2.5} y={0.2} z={-146} offset={0.8} scale={0.95} />
       <OrbLight />
       <RootHeart />
+      <Drift color="#a8e8d8" count={26} size={0.07} spread={[7, 3.5, 15]} speed={0.18} depthOffset={-8} />
     </group>
   );
 }

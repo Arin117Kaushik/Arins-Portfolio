@@ -4,8 +4,6 @@ import { useEffect, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import Particles from "./Particles";
-import Stations from "./Stations";
-import StationArt from "./StationArt";
 import Hub from "./Hub";
 import HubAmbient from "./HubAmbient";
 import Frontier from "./Frontier";
@@ -14,9 +12,6 @@ import Depths from "./Depths";
 import Voxel from "./Voxel";
 import Camp from "./Camp";
 import Effects from "./Effects";
-
-// legacy corridor set pieces — parked during the SAVE FILE rebuild
-const LEGACY_SET = false;
 import {
   pointerState,
   scrollState,
@@ -185,12 +180,6 @@ export default function Experience() {
       >
         <Rig />
         <Particles />
-        {LEGACY_SET && (
-          <>
-            <Stations />
-            <StationArt />
-          </>
-        )}
         <HubAmbient />
         <Hub />
         {world === "frontier" && <Frontier />}

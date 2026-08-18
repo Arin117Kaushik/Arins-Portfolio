@@ -3,18 +3,11 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef } from "react";
 import HUD from "@/components/dom/HUD";
-import Panels from "@/components/dom/Panels";
-import Finale from "@/components/dom/Finale";
 import SoundDirector from "@/components/dom/SoundDirector";
 import Cursor from "@/components/dom/Cursor";
 import Boot from "@/components/dom/Boot";
 import Worlds from "@/components/dom/Worlds";
 import { scrollState, useUIStore } from "@/lib/store";
-
-// Legacy pipeline-corridor journey — parked during the SAVE FILE rebuild.
-// Its components stay in the repo (and git history); worlds replace it
-// one at a time per the charter (R4+).
-const LEGACY_CORRIDOR = false;
 
 const Experience = dynamic(() => import("@/components/canvas/Experience"), {
   ssr: false,
@@ -83,14 +76,6 @@ export default function Home() {
       <Boot />
       {/* per-world scroll driver */}
       {inJourney && <div ref={driver} className="h-[500vh]" />}
-      {LEGACY_CORRIDOR && (
-        <>
-          <Panels />
-          {/* scroll driver: the corridor journey */}
-          <div ref={driver} className="h-[700vh]" />
-          <Finale />
-        </>
-      )}
     </>
   );
 }

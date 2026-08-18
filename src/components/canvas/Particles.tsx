@@ -166,6 +166,27 @@ export default function Particles() {
   const focusColTarget = useRef(new THREE.Vector3(0.44, 0.95, 0.87));
   const worldColTarget = useRef(new THREE.Vector3(1, 1, 1));
 
+  // stable identity — an inline uniforms object literal is recreated on
+  // every render (booted flip, quality change); R3F then reassigns
+  // material.uniforms while the compiled program keeps reading the object
+  // captured at first compile → GPU-side uniforms freeze silently
+  const uniforms = useMemo(
+    () => ({
+      uTime: { value: 0 },
+      uRTime: { value: 0 },
+      uAmbient: { value: 0 },
+      uProgress: { value: 0 },
+      uPointer: { value: new THREE.Vector2(0, 0) },
+      uFocus: { value: new THREE.Vector2(0, 0) },
+      uFocusCol: { value: new THREE.Vector3(0.44, 0.95, 0.87) },
+      uFocusStr: { value: 0 },
+      uPulse: { value: 0 },
+      uWorldCol: { value: new THREE.Vector3(1, 1, 1) },
+      uWorld: { value: 0 },
+    }),
+    []
+  );
+
   const { positions, seeds, cats, grids } = useMemo(() => {
     const positions = new Float32Array(count * 3);
     const seeds = new Float32Array(count * 4);
@@ -253,19 +274,7 @@ export default function Particles() {
         ref={material}
         vertexShader={vertexShader}
         fragmentShader={fragmentShader}
-        uniforms={{
-          uTime: { value: 0 },
-          uRTime: { value: 0 },
-          uAmbient: { value: 0 },
-          uProgress: { value: 0 },
-          uPointer: { value: new THREE.Vector2(0, 0) },
-          uFocus: { value: new THREE.Vector2(0, 0) },
-          uFocusCol: { value: new THREE.Vector3(0.44, 0.95, 0.87) },
-          uFocusStr: { value: 0 },
-          uPulse: { value: 0 },
-          uWorldCol: { value: new THREE.Vector3(1, 1, 1) },
-          uWorld: { value: 0 },
-        }}
+        uniforms={uniforms}
         transparent
         depthWrite={false}
         blending={THREE.AdditiveBlending}

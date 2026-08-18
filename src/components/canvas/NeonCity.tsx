@@ -3,6 +3,7 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import WorldAmbient from "./WorldAmbient";
 
 // WORLD 02 — NEON CITY. Rain-slick data metropolis: tower flats with lit
 // windows, flickering glyph signs, layered scrolling rain, and a giant
@@ -316,6 +317,7 @@ const TOWERS: [number, number, number, number][] = [
 export default function NeonCity() {
   return (
     <group>
+      <WorldAmbient r={1.0} g={0.176} b={0.471} worldId="neon" />
       <SkyAndStreet />
       {TOWERS.map(([x, z, w, h], i) => (
         <Tower key={i} seed={i + 3} x={x} z={z} w={w} h={h} />

@@ -3,6 +3,7 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import WorldAmbient from "./WorldAmbient";
 
 // WORLD 01 — FRONTIER. Dusk western built from silhouette flats against
 // a gradient sky, the particle field re-tinted to drifting dust by the
@@ -303,6 +304,7 @@ function SkyAndGround() {
 export default function Frontier() {
   return (
     <group>
+      <WorldAmbient r={0.769} g={0.384} b={0.176} worldId="frontier" />
       <SkyAndGround />
       {FLATS.map((spec, i) => (
         <Flat key={i} spec={spec} />

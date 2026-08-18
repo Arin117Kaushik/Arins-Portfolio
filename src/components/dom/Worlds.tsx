@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import { scrollState, useUIStore, windowAlpha, worldState } from "@/lib/store";
 import { worldById, type WorldId } from "@/lib/worlds";
 import {
@@ -224,23 +225,7 @@ const EMBER = "#e8894a";
 // even here it's opt-in: the terminal, and `ls artifacts` for the index.
 function CampDom() {
   const setWorld = useUIStore((s) => s.setWorld);
-  const wrap = useRef<HTMLDivElement>(null);
   const [indexOpen, setIndexOpen] = useState(false);
-
-  // fade in once the dive settles, same contract as the journeys
-  useEffect(() => {
-    let raf: number;
-    const loop = () => {
-      if (wrap.current) {
-        const a = Math.max(0, (worldState.t - 0.55) / 0.45);
-        wrap.current.style.opacity = String(a);
-        wrap.current.style.pointerEvents = a > 0.6 ? "auto" : "none";
-      }
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, []);
 
   useEffect(() => {
     const open = () => setIndexOpen(true);
@@ -257,10 +242,12 @@ function CampDom() {
 
   return (
     <>
-      <div
-        ref={wrap}
+      {/* delay ~800ms matches worldState.t settling at damp=2.8 in the Rig */}
+      <motion.div
+        initial={{ opacity: 0, pointerEvents: "none" }}
+        animate={{ opacity: 1, pointerEvents: "auto" }}
+        transition={{ delay: 0.65, duration: 0.5, ease: "easeOut" }}
         className="fixed inset-0 z-10 font-mono"
-        style={{ opacity: 0, pointerEvents: "none" }}
       >
         <div className="absolute right-6 top-1/2 w-full max-w-md -translate-y-1/2 px-2 sm:right-16">
           <div
@@ -307,7 +294,7 @@ function CampDom() {
             </button>
           </div>
         </div>
-      </div>
+      </motion.div>
 
       {/* full index — everything, for whoever asks for everything */}
       {indexOpen && (
@@ -414,20 +401,28 @@ export default function Worlds() {
   if (world === "hub") {
     return (
       <>
-        <div className="pointer-events-none fixed inset-x-0 top-14 z-10 text-center font-mono">
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, delay: 0.15, ease: "easeOut" }}
+          className="pointer-events-none fixed inset-x-0 top-14 z-10 text-center font-mono"
+        >
           <div className="text-xs tracking-[0.45em] text-ink">SELECT WORLD</div>
           <div className="mt-2 text-[10px] tracking-[0.2em] text-dim/60">
             four worlds shaped how i build
           </div>
-        </div>
+        </motion.div>
         {/* the exit is always visible from the hub — the fire's lit */}
-        <button
+        <motion.button
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, delay: 0.35, ease: "easeOut" }}
           onClick={() => setWorld("camp")}
           className="pointer-events-auto fixed bottom-14 left-1/2 z-10 -translate-x-1/2 cursor-pointer border px-5 py-2.5 font-mono text-[10px] tracking-[0.3em] transition-all hover:scale-105"
           style={{ borderColor: "#e8894a55", color: "#e8894a" }}
         >
           ▲ CAMP // SAY HELLO
-        </button>
+        </motion.button>
       </>
     );
   }

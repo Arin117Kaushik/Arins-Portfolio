@@ -1,44 +1,59 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
+import {
+  EffectComposer,
+  Bloom,
+  ChromaticAberration,
+  Vignette,
+} from "@react-three/postprocessing";
 import * as THREE from "three";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { worldState } from "@/lib/store";
 
-// three's own composer instead of the external postprocessing package —
-// always version-matched to the installed three, which matters on fresh
-// releases (r185 broke the third-party chain silently).
+// _offset is the live Vector2 passed to ChromaticAberrationEffect as its
+// offset uniform. The effect stores this instance by reference (via Uniform),
+// so mutating it in useFrame drives the shader each frame with no React
+// re-render and no ref to the effect object.
+//
+// Never pass ref={...} to a wrapEffect-wrapped component (<ChromaticAberration>
+// etc.). wrapEffect uses JSON.stringify(props) as a useMemo dep, and a
+// populated ref.current is a ChromaticAberrationEffect → Effect → Object3D
+// with circular parent/children links → JSON.stringify throws.
+const _BASE = new THREE.Vector2(0.0008, 0.0006);  // constant — never written
+const _DIVE = new THREE.Vector2(0.006, 0.004);    // constant — never written
+const _offset = new THREE.Vector2().copy(_BASE);   // mutable uniform carrier
+const _lerp = new THREE.Vector2();
+
+function AnimatedAberration() {
+  useFrame(() => {
+    const t = worldState.t;
+    _lerp.lerpVectors(_BASE, _DIVE, t * t);
+    _offset.copy(_lerp);
+  });
+
+  return (
+    <ChromaticAberration
+      offset={_offset}
+      radialModulation={false}
+    />
+  );
+}
+
 export default function Effects() {
-  const { gl, scene, camera, size } = useThree();
-
-  const composer = useMemo(() => {
-    const c = new EffectComposer(gl);
-    c.addPass(new RenderPass(scene, camera));
-    c.addPass(
-      new UnrealBloomPass(
-        new THREE.Vector2(size.width, size.height),
-        0.45, // strength
-        0.6, // radius
-        0.82 // luminance threshold — only hot cores bloom
-      )
-    );
-    c.addPass(new OutputPass());
-    return c;
-    // size handled separately below to avoid rebuilding the whole chain
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gl, scene, camera]);
-
-  useEffect(() => {
-    composer.setSize(size.width, size.height);
-  }, [composer, size]);
-
-  useEffect(() => () => composer.dispose(), [composer]);
-
-  // priority 1: replaces R3F's default render
-  useFrame(() => composer.render(), 1);
-
-  return null;
+  return (
+    <EffectComposer>
+      <Bloom
+        luminanceThreshold={0.85}
+        luminanceSmoothing={0.08}
+        intensity={0.6}
+        mipmapBlur
+      />
+      <AnimatedAberration />
+      <Vignette
+        eskil={false}
+        offset={0.5}
+        darkness={0.55}
+      />
+    </EffectComposer>
+  );
 }

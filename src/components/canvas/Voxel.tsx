@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { scrollState } from "@/lib/store";
+import WorldAmbient from "./WorldAmbient";
 
 // WORLD 04 — VOXEL PLAINS. A cozy block world that ASSEMBLES as you
 // travel: every block rises and pops into place just ahead of the
@@ -260,6 +261,7 @@ function Birds() {
 export default function Voxel() {
   return (
     <group>
+      <WorldAmbient r={0.486} g={0.722} b={0.361} worldId="voxel" />
       <SkyAndGround />
       <Terrain />
       <Birds />

@@ -7,6 +7,7 @@ import Particles from "./Particles";
 import Stations from "./Stations";
 import StationArt from "./StationArt";
 import Hub from "./Hub";
+import HubAmbient from "./HubAmbient";
 import Frontier from "./Frontier";
 import NeonCity from "./NeonCity";
 import Depths from "./Depths";
@@ -68,6 +69,16 @@ function Rig() {
   const bgColor = useRef(new THREE.Color("#06070a"));
   const bgTarget = useRef(new THREE.Color());
   const { camera, gl } = useThree();
+  const getState = useThree((s) => s.get);
+
+  // dev probe — assigned from an effect so it always points at the LIVE
+  // root; onCreated fires for the StrictMode ghost mount too, and a probe
+  // bound to the dead root reports frozen uniforms / a stopped frame loop
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "production") {
+      (window as unknown as { __three: unknown }).__three = getState();
+    }
+  }, [getState]);
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -170,9 +181,6 @@ export default function Experience() {
         }}
         onCreated={(state) => {
           state.gl.setClearColor(new THREE.Color("#06070a"));
-          if (process.env.NODE_ENV !== "production") {
-            (window as unknown as { __three: unknown }).__three = state;
-          }
         }}
       >
         <Rig />
@@ -183,6 +191,7 @@ export default function Experience() {
             <StationArt />
           </>
         )}
+        <HubAmbient />
         <Hub />
         {world === "frontier" && <Frontier />}
         {world === "neon" && <NeonCity />}
@@ -191,14 +200,6 @@ export default function Experience() {
         {world === "camp" && <Camp />}
         <Effects />
       </Canvas>
-      {/* vignette as a DOM overlay — free, and immune to composer issues */}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse at center, transparent 52%, rgba(0,0,0,0.5) 100%)",
-        }}
-      />
     </div>
   );
 }

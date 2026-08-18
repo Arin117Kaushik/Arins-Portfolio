@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { scrollState } from "@/lib/store";
+import WorldAmbient from "./WorldAmbient";
 
 // WORLD 03 — HOLLOW DEPTHS. A vast quiet cavern: silhouette stalactites
 // and stalagmites, hanging roots, bioluminescent mushroom clusters and
@@ -428,6 +429,7 @@ export default function Depths() {
   const mushTex = useMemo(() => mushroomTexture(), []);
   return (
     <group>
+      <WorldAmbient r={0.373} g={0.831} b={0.753} worldId="depths" />
       <CavernShell />
       {FLATS.map((spec, i) => (
         <Flat key={i} spec={spec} />

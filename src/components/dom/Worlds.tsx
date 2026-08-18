@@ -1,8 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { scrollState, useUIStore, windowAlpha, worldState } from "@/lib/store";
+import {
+  focusState,
+  scrollState,
+  useUIStore,
+  windowAlpha,
+  worldState,
+} from "@/lib/store";
 import { worldById, type WorldId } from "@/lib/worlds";
 import {
   identity,
@@ -12,11 +18,70 @@ import {
   workCluster,
 } from "@/lib/content";
 import Terminal from "./Terminal";
+import DecryptText from "./DecryptText";
+import TiltCard from "./TiltCard";
 
 // DOM layer for the SAVE FILE structure. Hub whisper, per-world journey
 // captions (fixed slot, ≤12 words, swap in place), and under-construction
 // screens for worlds that haven't shipped. Story first — anyone who wants
 // the full text can ask the terminal or just contact Arin.
+
+// DOM→shader focus link: hovering a beat or a camp link writes its screen
+// position + hue into focusState, and the particle field (Particles.tsx)
+// gathers and re-tints around it every frame.
+function hexToRgb01(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+function focusOn(r: DOMRect, hex: string) {
+  focusState.x = ((r.left + r.width / 2) / window.innerWidth) * 2 - 1;
+  focusState.y = -(((r.top + r.height / 2) / window.innerHeight) * 2 - 1);
+  [focusState.r, focusState.g, focusState.b] = hexToRgb01(hex);
+  focusState.strength = 1;
+}
+function clearFocus() {
+  focusState.strength = 0;
+}
+
+/** Wrapper that makes its child lean toward the cursor, then spring back. */
+function Magnetic({
+  children,
+  strength = 0.32,
+  className,
+}: {
+  children: ReactNode;
+  strength?: number;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  const onMove = (e: React.MouseEvent) => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const dx = e.clientX - (r.left + r.width / 2);
+    const dy = e.clientY - (r.top + r.height / 2);
+    el.style.transition = "transform 0.12s ease-out";
+    el.style.transform = `translate(${dx * strength}px, ${dy * strength}px)`;
+  };
+  const onLeave = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.transition = "transform 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.4)";
+    el.style.transform = "translate(0px, 0px)";
+  };
+
+  return (
+    <div
+      ref={ref}
+      onMouseMove={onMove}
+      onMouseLeave={onLeave}
+      className={`inline-block ${className ?? ""}`}
+    >
+      {children}
+    </div>
+  );
+}
 
 interface Beat {
   label: string;
@@ -177,15 +242,17 @@ function JourneyDom({ cfg }: { cfg: JourneyConfig }) {
           ref={(el) => {
             beatRefs.current[i] = el;
           }}
-          className="absolute bottom-16 left-6 max-w-md sm:left-16"
+          className="pointer-events-auto absolute bottom-16 left-6 max-w-md sm:left-16"
           style={{ opacity: 0 }}
+          onPointerEnter={(e) => focusOn(e.currentTarget.getBoundingClientRect(), cfg.accent)}
+          onPointerLeave={clearFocus}
         >
-          <div
+          <DecryptText
+            as="div"
+            text={b.label}
             className="text-[10px] tracking-[0.3em]"
             style={{ color: cfg.accent }}
-          >
-            {b.label}
-          </div>
+          />
           <div
             className="mt-3 text-lg leading-relaxed sm:text-xl"
             style={{ color: cfg.body }}
@@ -201,12 +268,12 @@ function JourneyDom({ cfg }: { cfg: JourneyConfig }) {
         className="absolute inset-0 flex flex-col items-center justify-center"
         style={{ opacity: 0 }}
       >
-        <div
+        <DecryptText
+          as="div"
+          text={cfg.clear}
           className="text-[10px] tracking-[0.4em]"
           style={{ color: cfg.accent }}
-        >
-          {cfg.clear}
-        </div>
+        />
         <button
           onClick={() => setWorld("hub")}
           className="mt-8 cursor-pointer border px-6 py-3 text-xs tracking-[0.2em] transition-all hover:scale-105"
@@ -250,41 +317,71 @@ function CampDom() {
         className="fixed inset-0 z-10 font-mono"
       >
         <div className="absolute right-6 top-1/2 w-full max-w-md -translate-y-1/2 px-2 sm:right-16">
-          <div
+          <DecryptText
+            as="div"
+            text="THE CAMP"
             className="text-[10px] tracking-[0.35em]"
             style={{ color: EMBER }}
-          >
-            THE CAMP
-          </div>
+          />
           <div className="mt-3 text-sm text-dim">
             &gt; want the full story? say hello.
           </div>
+
+          <TiltCard className="mt-4 rounded-lg border border-white/10 bg-white/[0.02] p-4 backdrop-blur-sm">
+            <div className="text-sm font-medium text-ink">{identity.name}</div>
+            <div className="mt-1 text-[10px] tracking-wider text-dim">
+              {identity.sub}
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-dim">
+              {identity.positioning}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[9px] tracking-[0.15em]">
+              {skills.map((s) => (
+                <span key={s.group} style={{ color: EMBER }}>
+                  {s.group.toUpperCase()}
+                </span>
+              ))}
+            </div>
+          </TiltCard>
+
           <div className="mt-4">
             <Terminal />
           </div>
           <div className="mt-4 flex items-center gap-6 text-[10px] tracking-[0.2em]">
-            <a
-              href={`mailto:${identity.email}`}
-              className="text-dim transition-colors hover:text-signal"
-            >
-              MAIL
-            </a>
-            <a
-              href={identity.github}
-              target="_blank"
-              rel="noreferrer"
-              className="text-dim transition-colors hover:text-signal"
-            >
-              GITHUB
-            </a>
-            <a
-              href={identity.linkedin}
-              target="_blank"
-              rel="noreferrer"
-              className="text-dim transition-colors hover:text-signal"
-            >
-              LINKEDIN
-            </a>
+            <Magnetic>
+              <a
+                href={`mailto:${identity.email}`}
+                className="text-dim transition-colors hover:text-signal"
+                onPointerEnter={(e) => focusOn(e.currentTarget.getBoundingClientRect(), EMBER)}
+                onPointerLeave={clearFocus}
+              >
+                MAIL
+              </a>
+            </Magnetic>
+            <Magnetic>
+              <a
+                href={identity.github}
+                target="_blank"
+                rel="noreferrer"
+                className="text-dim transition-colors hover:text-signal"
+                onPointerEnter={(e) => focusOn(e.currentTarget.getBoundingClientRect(), EMBER)}
+                onPointerLeave={clearFocus}
+              >
+                GITHUB
+              </a>
+            </Magnetic>
+            <Magnetic>
+              <a
+                href={identity.linkedin}
+                target="_blank"
+                rel="noreferrer"
+                className="text-dim transition-colors hover:text-signal"
+                onPointerEnter={(e) => focusOn(e.currentTarget.getBoundingClientRect(), EMBER)}
+                onPointerLeave={clearFocus}
+              >
+                LINKEDIN
+              </a>
+            </Magnetic>
             <button
               onClick={() => setWorld("hub")}
               className="ml-auto cursor-pointer transition-colors hover:text-signal"
@@ -407,7 +504,11 @@ export default function Worlds() {
           transition={{ duration: 0.55, delay: 0.15, ease: "easeOut" }}
           className="pointer-events-none fixed inset-x-0 top-14 z-10 text-center font-mono"
         >
-          <div className="text-xs tracking-[0.45em] text-ink">SELECT WORLD</div>
+          <DecryptText
+            as="div"
+            text="SELECT WORLD"
+            className="text-xs tracking-[0.45em] text-ink"
+          />
           <div className="mt-2 text-[10px] tracking-[0.2em] text-dim/60">
             four worlds shaped how i build
           </div>
@@ -443,12 +544,12 @@ export default function Worlds() {
       <div className="text-[10px] tracking-[0.35em] text-dim">
         WORLD {w.index}
       </div>
-      <div
+      <DecryptText
+        as="div"
+        text={w.name}
         className="mt-3 text-3xl tracking-[0.25em] sm:text-4xl"
         style={{ color: w.color }}
-      >
-        {w.name}
-      </div>
+      />
       <div className="mt-4 text-xs tracking-wider text-dim">
         under construction — coming online soon
       </div>

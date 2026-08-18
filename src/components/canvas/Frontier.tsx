@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import WorldAmbient from "./WorldAmbient";
 import Drift from "./Drift";
+import { makeFlat as makeFlatShared } from "@/lib/canvasArt";
 
 // WORLD 01 — FRONTIER. Dusk western built from silhouette flats against
 // a gradient sky, the particle field re-tinted to drifting dust by the
@@ -43,16 +44,11 @@ function skyTexture() {
   return tex;
 }
 
-function makeFlat(draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, w = 512, h = 256) {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const g = c.getContext("2d")!;
-  g.fillStyle = INK;
-  g.strokeStyle = INK;
-  draw(g, w, h);
-  return new THREE.CanvasTexture(c);
-}
+const makeFlat = (
+  draw: (g: CanvasRenderingContext2D, w: number, h: number) => void,
+  w = 512,
+  h = 256
+) => makeFlatShared(draw, INK, w, h);
 
 const drawMesa = (g: CanvasRenderingContext2D, w: number, h: number) => {
   g.beginPath();

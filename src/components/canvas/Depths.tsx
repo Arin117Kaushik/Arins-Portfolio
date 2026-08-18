@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { scrollState } from "@/lib/store";
 import WorldAmbient from "./WorldAmbient";
 import Drift from "./Drift";
+import { glowTexture, makeFlat as makeFlatShared } from "@/lib/canvasArt";
 
 // WORLD 03 — HOLLOW DEPTHS. A vast quiet cavern: silhouette stalactites
 // and stalagmites, hanging roots, bioluminescent mushroom clusters and
@@ -15,7 +16,6 @@ import Drift from "./Drift";
 
 const INK = "#05070d"; // cool near-black for all silhouettes
 const TEAL = "#5fd4c0";
-const GHOST = "#dfe7ee";
 const GROUND_Y = -3.2;
 const CEIL_Y = 6.4;
 
@@ -75,20 +75,11 @@ function cavernTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-function makeFlat(
+const makeFlat = (
   draw: (g: CanvasRenderingContext2D, w: number, h: number) => void,
   w = 512,
   h = 256
-) {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const g = c.getContext("2d")!;
-  g.fillStyle = INK;
-  g.strokeStyle = INK;
-  draw(g, w, h);
-  return new THREE.CanvasTexture(c);
-}
+) => makeFlatShared(draw, INK, w, h);
 
 // jagged rising teeth — flip=true renders them hanging from the ceiling
 const drawTeeth =
@@ -249,19 +240,20 @@ function Wisp({
 function OrbLight() {
   const mesh = useRef<THREE.Mesh>(null);
   const mat = useRef<THREE.MeshBasicMaterial>(null);
-  const tex = useMemo(() => {
-    const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 256;
-    const g = c.getContext("2d")!;
-    const glow = g.createRadialGradient(128, 128, 4, 128, 128, 126);
-    glow.addColorStop(0, "rgba(223, 231, 238, 0.34)");
-    glow.addColorStop(0.3, "rgba(150, 225, 210, 0.13)");
-    glow.addColorStop(1, "rgba(95, 212, 192, 0)");
-    g.fillStyle = glow;
-    g.fillRect(0, 0, 256, 256);
-    return new THREE.CanvasTexture(c);
-  }, []);
+  const tex = useMemo(
+    () =>
+      glowTexture(
+        256,
+        [
+          [0, "rgba(223, 231, 238, 0.34)"],
+          [0.3, "rgba(150, 225, 210, 0.13)"],
+          [1, "rgba(95, 212, 192, 0)"],
+        ],
+        4,
+        126
+      ),
+    []
+  );
   useFrame(({ camera, clock }) => {
     const m = mesh.current;
     if (!m) return;

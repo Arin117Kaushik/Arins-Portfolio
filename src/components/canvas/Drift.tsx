@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Billboard } from "@react-three/drei";
 import * as THREE from "three";
+import { glowTexture } from "@/lib/canvasArt";
 
 // Shared close-foreground detail layer: a handful of soft glow motes (or
 // tiny cubes) drifting loosely around the camera — dust, spores, embers,
@@ -11,17 +12,11 @@ import * as THREE from "three";
 // Wisp/Rain/mushrooms elsewhere: canvas dot texture + per-instance drift
 // phase, following the camera so the field never runs out mid-journey.
 
-function dotTexture(color: string) {
-  const c = document.createElement("canvas");
-  c.width = c.height = 64;
-  const g = c.getContext("2d")!;
-  const glow = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  glow.addColorStop(0, color);
-  glow.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = glow;
-  g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
-}
+const dotTexture = (color: string) =>
+  glowTexture(64, [
+    [0, color],
+    [1, "rgba(0,0,0,0)"],
+  ]);
 
 interface DriftProps {
   color: string;

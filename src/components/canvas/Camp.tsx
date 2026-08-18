@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { WORLDS } from "@/lib/worlds";
+import { glowTexture } from "@/lib/canvasArt";
 
 // THE CAMP — the exit scene. A fire at dusk after the four worlds:
 // crossed logs, a flickering flame flipbook, rising embers, a tent,
@@ -102,33 +103,29 @@ function flameSheet() {
   return tex;
 }
 
-function glowTexture() {
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 256;
-  const g = c.getContext("2d")!;
-  const glow = g.createRadialGradient(128, 128, 4, 128, 128, 126);
-  glow.addColorStop(0, "rgba(255, 170, 80, 0.5)");
-  glow.addColorStop(0.35, "rgba(220, 110, 40, 0.18)");
-  glow.addColorStop(1, "rgba(200, 90, 30, 0)");
-  g.fillStyle = glow;
-  g.fillRect(0, 0, 256, 256);
-  return new THREE.CanvasTexture(c);
-}
+const fireGlowTexture = () =>
+  glowTexture(
+    256,
+    [
+      [0, "rgba(255, 170, 80, 0.5)"],
+      [0.35, "rgba(220, 110, 40, 0.18)"],
+      [1, "rgba(200, 90, 30, 0)"],
+    ],
+    4,
+    126
+  );
 
-function emberTexture() {
-  const c = document.createElement("canvas");
-  c.width = 32;
-  c.height = 32;
-  const g = c.getContext("2d")!;
-  const glow = g.createRadialGradient(16, 16, 1, 16, 16, 15);
-  glow.addColorStop(0, "rgba(255, 200, 120, 1)");
-  glow.addColorStop(0.4, "rgba(255, 140, 60, 0.6)");
-  glow.addColorStop(1, "rgba(255, 120, 40, 0)");
-  g.fillStyle = glow;
-  g.fillRect(0, 0, 32, 32);
-  return new THREE.CanvasTexture(c);
-}
+const emberTexture = () =>
+  glowTexture(
+    32,
+    [
+      [0, "rgba(255, 200, 120, 1)"],
+      [0.4, "rgba(255, 140, 60, 0.6)"],
+      [1, "rgba(255, 120, 40, 0)"],
+    ],
+    1,
+    15
+  );
 
 function tentTexture() {
   const c = document.createElement("canvas");
@@ -168,7 +165,7 @@ function Fire() {
   const flame = useRef<THREE.Mesh>(null);
   const glow = useRef<THREE.Mesh>(null);
   const flameTex = useMemo(() => flameSheet(), []);
-  const glowTex = useMemo(() => glowTexture(), []);
+  const glowTex = useMemo(() => fireGlowTexture(), []);
   useFrame((state) => {
     const t = state.clock.elapsedTime;
     // fire on 3s — slower than the horses, fire is lazy

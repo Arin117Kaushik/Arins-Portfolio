@@ -36,6 +36,10 @@ A browser without WebCodecs gets one still per world. A browser without WebGL2 g
 
 `space.py` bakes the ring's pictures from NASA and ESO originals.
 
+## Going live
+
+Every push to `master` publishes to GitHub Pages through `.github/workflows/pages.yml`. That site sits in a folder of the domain, so files in `public` are always asked for through `base` from `content.ts`. On a host that gives the site its own domain, such as Vercel, `base` is empty and nothing needs setting.
+
 ## Checks
 
 `npm test`, then with the dev server running, in `../portfolio-footage`: `use.py a|b|c` (a visitor on desktop and phone), `gate.py menu|return|keys|off|phone|blocked` (the ring's menu, the way back, sound on and off), `song.py back|on fast|slow` (no hush between songs), `walk.py desk|phone` (Hallownest), `bar.py` (the top bar at every width), `door.py` and `stall.py` (the work page), `read.py` (contrast), `smooth.py desk|phone` and `pace.py down|up` (smoothness), `odd.py slow nodecoder nogl calm`, `shots.py desk|phone|short|square|wide <name> <positions>`.

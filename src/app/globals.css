@@ -99,7 +99,7 @@ ul { list-style: none; }
 .face > i { position: absolute; inset: 0; opacity: calc(var(--shade) * (.3 + var(--k) * .05)); background: #1d0d04; }
 .front > i { opacity: calc(var(--shade) * (.55 - var(--k) * .06)); }
 .paper, .whole { width: 100%; height: 100%; }
-.paper { position: relative; overflow: hidden; color: #2b190d; background: radial-gradient(120% 90% at 60% 40%, transparent 55%, rgb(120 72 30 / .34)), url("/plates/paper.webp") 0 0 / 300px, #ead8b4; }
+.paper { position: relative; overflow: hidden; color: #2b190d; background: radial-gradient(120% 90% at 60% 40%, transparent 55%, rgb(120 72 30 / .34)), url("../../public/plates/paper.webp") 0 0 / 300px, #ead8b4; }
 .chapter::after, .plate::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgb(52 26 8 / .5), rgb(52 26 8 / .12) 7%, transparent 18%); }
 .plate::after { background: linear-gradient(270deg, rgb(52 26 8 / .5), rgb(52 26 8 / .12) 7%, transparent 18%); }
 .plate { padding: 8% 9% 5% 8%; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 2.5%; text-align: center; font: italic 400 calc(var(--h) * .029)/1 var(--font-book), serif; }

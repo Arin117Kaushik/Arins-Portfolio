@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { about, credits, items, me, worlds, type WorldId } from "@/lib/content";
+import { about, base, credits, items, me, worlds, type WorldId } from "@/lib/content";
 import type { Journey, State } from "@/journey/journey";
 import { LENGTH, worldSpan } from "@/journey/timeline";
 import { sound } from "@/journey/sound";
@@ -211,7 +211,7 @@ export default function Site() {
             <div className="seal">
               {open.world === "armoury"
                 // eslint-disable-next-line @next/next/no-img-element -- a small, already sized picture
-                ? <img src={`/plates/${open.id}.webp`} alt="" width={240} height={240} />
+                ? <img src={`${base}/plates/${open.id}.webp`} alt="" width={240} height={240} />
                 : <Mark world={open.world} />}
             </div>
             <p className="kind">{open.object}</p>
@@ -256,7 +256,7 @@ export default function Site() {
       )}
       <div className="cursor" ref={cursor} aria-hidden="true"><Mark world={s.world} /><i /></div>
       {leaving && <div className="nightfall" />}
-      <noscript><style>{".loader{display:none}"}</style><div className="plain-note"><p>{me.line}</p><a href="/work">View my work</a></div></noscript>
+      <noscript><style>{".loader{display:none}"}</style><div className="plain-note"><p>{me.line}</p><a href={`${base}/work`}>View my work</a></div></noscript>
     </>
   );
 }

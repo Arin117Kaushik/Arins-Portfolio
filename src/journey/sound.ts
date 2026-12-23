@@ -1,6 +1,6 @@
 // One song per place, handed over as you travel, shared by every page. The small touches (a press, a page, the fire)
 // are made here with oscillators and noise.
-import type { WorldId } from "@/lib/content";
+import { base, type WorldId } from "@/lib/content";
 
 export type Place = WorldId | "ring" | "work";
 const SONGS: Place[] = ["ring", "west", "city", "armoury", "nest", "camp", "work"];
@@ -73,7 +73,7 @@ export class Sound {
     const w = this.place, s = this.songs[w];
     if (!this.on) return this.fade(null);
     clearTimeout(s.rest);
-    if (!s.el.loop) { s.el.src = `/music/${w}.m4a`; s.el.loop = true; }
+    if (!s.el.loop) { s.el.src = `${base}/music/${w}.m4a`; s.el.loop = true; }
     s.el.play().then(() => this.fade(w), (e) => { if (e.name !== "AbortError") { console.warn(`The song of ${w} could not start.`, e); this.fade(w); } });
   }
   private fade(to: Place | null) {

@@ -1,5 +1,9 @@
 // Every word and link on the site.
 
+/** Where the site lives on its host: empty at the root of a domain, "/Arins-Portfolio" on GitHub Pages. */
+export const base = process.env.NEXT_PUBLIC_BASE ?? "";
+
+
 export const me = {
   name: "Arin Kaushik",
   line: "I'm a player who builds things.",
@@ -7,7 +11,7 @@ export const me = {
   email: "arin117kaushik@gmail.com",
   github: "https://github.com/Arin117Kaushik",
   linkedin: "https://linkedin.com/in/arinkaushik",
-  resume: "/arin-kaushik-resume.pdf",
+  resume: `${base}/arin-kaushik-resume.pdf`,
 };
 
 export type WorldId = "west" | "city" | "armoury" | "nest" | "camp";

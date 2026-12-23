@@ -19,7 +19,6 @@ const spell = Zen_Old_Mincho({ variable: "--font-spell", subsets: ["latin"], wei
 const nest = Bellefair({ variable: "--font-nest", subsets: ["latin"], weight: "400", preload: false });
 
 export const metadata: Metadata = {
-  metadataBase: process.env.SITE_ORIGIN ? new URL(process.env.SITE_ORIGIN) : undefined, // Vercel fills this in by itself
   title: { default: `${me.name}, a player who builds things`, template: `%s, ${me.name}` },
   description: me.about,
 };

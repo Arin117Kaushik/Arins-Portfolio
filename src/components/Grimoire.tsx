@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { sound } from "@/journey/sound";
-import { base, me, projects, workCredits } from "@/lib/content";
+import { me, projects, workCredits } from "@/lib/content";
 import { Calm, Note } from "./marks";
 
 const STILL = 14; // the party under the meteors, for anyone who wants the page to hold still
@@ -62,7 +62,7 @@ export default function Grimoire() {
 
   return (
     <div className="mage" data-lit={lit || undefined} data-calm={calm || undefined}>
-      <video ref={film} src={`${base}/work/frieren.mp4`} poster={`${base}/work/frieren.webp`} width="1920" height="1080" muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} onLoadedData={() => setLit(true)} />
+      <video ref={film} src="/work/frieren.mp4" poster="/work/frieren.webp" width="1920" height="1080" muted loop playsInline preload="auto" aria-hidden="true" tabIndex={-1} onLoadedData={() => setLit(true)} />
       <div className="veil" />
       <header>
         <Link href="/">{me.name}</Link>

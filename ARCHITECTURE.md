@@ -38,7 +38,7 @@ A browser without WebCodecs gets one still per world. A browser without WebGL2 g
 
 ## Going live
 
-Every push to `master` publishes to GitHub Pages through `.github/workflows/pages.yml`. That site sits in a folder of the domain, so files in `public` are always asked for through `base` from `content.ts`. On a host that gives the site its own domain, such as Vercel, `base` is empty and nothing needs setting.
+Every push to `master` publishes to https://arinkaushik.vercel.app through Vercel.
 
 ## Checks
 

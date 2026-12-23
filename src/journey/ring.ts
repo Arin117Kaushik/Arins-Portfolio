@@ -1,8 +1,6 @@
 // The ring on the loading screen: a real mesh, close enough to read its plating, with a planet and the Milky Way behind.
 // When the site is ready it fires, and its middle becomes the way in.
 
-import { base } from "@/lib/content";
-
 const WIDE = 0.12, THICK = 0.016, WALL = 0.007, SEG = 720;
 type V3 = [number, number, number];
 export type Pose = { eye: V3; at: V3; up: V3; fov: number };
@@ -155,7 +153,7 @@ export class Ring {
     this.build();
     const pictures = Promise.all(["land", "hull", "planet", "sky"].map(async (n) => {
       // as plain pictures: Chrome refuses to hand a fetch a preload that is still arriving, but an <img> may join it
-      const load = async () => { const i = new Image(); i.src = `${base}/ring/${n}.webp`; await i.decode(); return i; };
+      const load = async () => { const i = new Image(); i.src = `/ring/${n}.webp`; await i.decode(); return i; };
       const img = await createImageBitmap(await load().catch(load));
       if (this.dead) return;
       const t = (this.tex[n] = gl.createTexture()!), any = gl.getExtension("EXT_texture_filter_anisotropic");

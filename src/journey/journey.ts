@@ -1,4 +1,4 @@
-import { base, items, me, projects, type WorldId } from "@/lib/content";
+import { items, me, projects, type WorldId } from "@/lib/content";
 import { billboard, door, glow, lettering, type Fonts } from "./art";
 import films from "./films.json";
 import { FPS, Player, type Film } from "./player";
@@ -239,11 +239,11 @@ export class Journey {
     this.asked.add(clip);
     if (this.kind === "still") return void (clip === "glitch" || this.picture(clip));
     const pl = (this.players[clip] = new Player(this.stage.gl, FILMS[clip]));
-    void pl.load(`${base}/footage/${clip}.${this.kind}.bin`, this.end.signal).then(() => { if (pl.failed) void this.picture(clip); });
+    void pl.load(`/footage/${clip}.${this.kind}.bin`, this.end.signal).then(() => { if (pl.failed) void this.picture(clip); });
   }
   private async picture(clip: Clip) {
     try {
-      const blob = await fetch(`${base}/footage/${clip}.webp`, { signal: this.end.signal }).then((r) => { if (!r.ok) throw new Error(`${clip} ${r.status}`); return r.blob(); });
+      const blob = await fetch(`/footage/${clip}.webp`, { signal: this.end.signal }).then((r) => { if (!r.ok) throw new Error(`${clip} ${r.status}`); return r.blob(); });
       const img = await createImageBitmap(blob);
       if (this.end.signal.aborted) return;
       this.stills[clip] = this.stage.texture(img);
@@ -379,7 +379,7 @@ export class Journey {
 
   private live(dt: number) {
     const r = this.room, stand = r.side ? BACK : STAND;
-    if (r.at >= 0) void this.players.armoury?.more(`${base}/footage/back.${this.kind}.bin`, this.end.signal); // he may turn round
+    if (r.at >= 0) void this.players.armoury?.more(`/footage/back.${this.kind}.bin`, this.end.signal); // he may turn round
     if (r.to >= 0) { // walking
       r.sec += dt;
       if (r.sec >= stand[r.to][0]) { r.at = r.to; r.to = -1; r.then?.(); r.then = undefined; }

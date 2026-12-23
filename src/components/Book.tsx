@@ -1,7 +1,7 @@
 "use client";
 
 import { useImperativeHandle, useRef, useState, type PointerEvent as Press, type Ref } from "react";
-import { about, base, me, type Chapter as Words } from "@/lib/content";
+import { about, me, type Chapter as Words } from "@/lib/content";
 import { Mark } from "./marks";
 
 const STRIPS = 7;
@@ -23,7 +23,7 @@ function Plate({ i }: { i: number }) {
   return (
     <div className="paper plate">
       {/* eslint-disable-next-line @next/next/no-img-element -- repeated across the page's folds, already sized */}
-      <img src={`${base}/plates/plate-${i + 1}.webp`} width={600} height={760} alt="" loading="lazy" decoding="async" draggable={false} />
+      <img src={`/plates/plate-${i + 1}.webp`} width={600} height={760} alt="" loading="lazy" decoding="async" draggable={false} />
       <span>Plate {roman[i]}</span>
     </div>
   );

@@ -1,4 +1,4 @@
-// Everything drawn for the scenes: painted signs, billboards, doors, light trails. All original.
+// Everything drawn for the scenes: painted signs, billboards, doors. All original.
 import type { Item } from "@/lib/content";
 
 type Ctx = CanvasRenderingContext2D;
@@ -165,18 +165,6 @@ export function door(left: boolean) {
   x.restore();
   x.strokeStyle = "#241206"; x.lineWidth = 7; x.stroke(shape);
   x.fillStyle = "#26221f"; for (const y of [150, H - 190]) { x.fillRect(0, y, 58, 30); x.fillStyle = "#6d655d"; for (const k of [14, 40]) { x.beginPath(); x.arc(k, y + 15, 4.5, 0, 7); x.fill(); } x.fillStyle = "#26221f"; }
-  return c;
-}
-
-/** A tail light drawn out into a ribbon, brightest at the car. */
-export function trail() {
-  const [c, x] = board(64, 256);
-  const img = x.createImageData(64, 256);
-  for (let y = 0; y < 256; y++) for (let k = 0; k < 64; k++) {
-    const d = Math.abs(k - 31.5) / 31.5, core = Math.exp(-((d * 5.5) ** 2)), halo = Math.exp(-((d * 2.1) ** 2)) * (1 - d), f = 1 - (y / 256) * 0.35, o = (y * 64 + k) * 4;
-    img.data[o] = 255 * Math.min(1, core * 1.2 + halo * 0.62) * f; img.data[o + 1] = 255 * (core * 0.62 + halo * 0.05) * f; img.data[o + 2] = 255 * (core * 0.38 + halo * 0.035) * f; img.data[o + 3] = 255 * Math.min(1, core + halo * 0.7) * f;
-  }
-  x.putImageData(img, 0, 0);
   return c;
 }
 

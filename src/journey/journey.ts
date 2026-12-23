@@ -5,21 +5,22 @@ import { FPS, Player, type Film } from "./player";
 import { Stage, type Picture, type Quad, type SceneLook, type View } from "./stage";
 import { LENGTH, SEC, clamp01, entrance, lerp, nearestStop, nextStop, pace, seconds, settled, smooth, spans, stop, stopAt, through, worldAt } from "./timeline";
 
-type Clip = "west" | "city" | "glitch" | "armoury" | "nest";
+type Clip = "west" | "city" | "glitch" | "armoury" | "nest" | "room";
 const ORDER: Clip[] = ["west", "city", "glitch", "armoury", "nest"];
 /** What each world needs ready, most urgent first. */
-const BESIDE: Record<Clip, Clip[]> = { west: ["city"], city: ["glitch", "armoury", "west"], glitch: [], armoury: ["nest", "glitch", "city"], nest: ["armoury"] };
+const BESIDE: Record<Clip, Clip[]> = { west: ["city"], city: ["glitch", "armoury", "west"], glitch: [], armoury: ["nest", "glitch", "city"], nest: ["armoury"], room: [] };
 const FILMS = films as Record<Clip, Film & { pw: number }>;
-const ROOF = 128; // rows of mask under the city's picture
-const BAND = 582; // the picture row that mask starts at
 
 export type Spot = { id: string; x: number; y: number; w: number; h: number };
-export type State = { ready: boolean; progress: number; world: WorldId; stop: string | null; open: string | null; waiting: boolean; phone: boolean };
+export type State = { ready: boolean; progress: number; world: WorldId; stop: string | null; open: string | null; beside: string | null; waiting: boolean; phone: boolean };
 export type Frame = { p: number; speed: number; spots: Spot[]; book: number; mouse: [number, number]; camp: number; title: number };
 
 // Where he stands in the armoury recording, in seconds: the room, then beside each weapon.
 const ROOM: [number, number] = [0.05, 1.1];
 const STAND: [number, number][] = [[2.95, 6.4], [7.5, 9.1], [10.1, 11.5], [12.5, 14.1], [15.2, 17.1], [19.9, 22.8]];
+// A phone sees a quarter of the room at a time, so there the room is a recording of its own, uncropped (the same second,
+// there and back). On arrival the camera glides from the first three weapons to the last three and home again; a finger takes over.
+const HOME = 432, FAR = 1145, GLIDE = [1.3, 4.7, 5.6, 9];
 // The walk back, from the rail gun to the sword. It is a recording of its own, added to the end of the first.
 const BACK_AT = 23, BACK: [number, number][] = ([[10.35, 12.6], [7.95, 9.8], [5.8, 7.3], [3.15, 5.1], [0.6, 2.5], [0, 0.2]] as [number, number][]).map(([a, b]) => [a + BACK_AT, b + BACK_AT]);
 // The weapons as seen from the room and from each of those places, on the way there and on the way back.
@@ -31,9 +32,9 @@ const KNIGHT: [number, number] = [768, 590]; // the light he stands in when Hall
 
 type Board = { id: string; quad: Quad; phone: Quad; vp: [number, number] };
 const BOARDS: Board[] = [
-  { id: "c1", vp: [912, 500], quad: [1090, 196, 1730, 100, 1730, 528, 1090, 474], phone: [716, 168, 1108, 124, 1108, 392, 716, 372] },
-  { id: "c2", vp: [912, 500], quad: [94, 130, 700, 214, 700, 506, 94, 560], phone: [700, 128, 1100, 168, 1100, 408, 700, 440] },
-  { id: "c3", vp: [912, 500], quad: [1090, 196, 1730, 100, 1730, 528, 1090, 474], phone: [716, 168, 1108, 124, 1108, 392, 716, 372] },
+  { id: "c1", vp: [755, 414], quad: [902, 162, 1432, 83, 1432, 437, 902, 392], phone: [593, 139, 917, 103, 917, 325, 593, 308] },
+  { id: "c2", vp: [755, 414], quad: [78, 108, 579, 177, 579, 419, 78, 464], phone: [579, 106, 911, 139, 911, 338, 579, 364] },
+  { id: "c3", vp: [755, 414], quad: [902, 162, 1432, 83, 1432, 437, 902, 392], phone: [593, 139, 917, 103, 917, 325, 593, 308] },
 ];
 // Hallownest's objects: where each stands when we stop beside it, and its size.
 const THINGS: { id: string; sec: number; x: number; y: number; rx: number; ry: number }[] = [
@@ -74,12 +75,13 @@ export class Journey {
   private touched = 0;
   private hotFor: Record<string, number> = {};
   private hover: string | null = null;
-  private drive = 0; // seconds into the drive, which never stops while we are in the city
+  private drive = 0; // seconds into the walk, which never stops while we are in the city
   private room = { sec: ROOM[0], at: -1, to: -1, back: false, side: 0, then: undefined as (() => void) | undefined };
+  private look = { x: HOME, v: 0, t: 0, held: false, at: HOME }; // a phone looking around the room: where to, and where the picture really is
   private seat = 0; // seconds into sitting on the bench
-  private fades: Partial<Record<Clip, { tex: WebGLTexture; left: number; t: number; d: number; want: number }>> = {};
+  private fades: Partial<Record<Clip, { tex: WebGLTexture; left: number; t: number; d: number; want: number; from?: number }>> = {};
   private born = 0; // seconds since the title appeared
-  private state: State = { ready: false, progress: 0, world: "west", stop: null, open: null, waiting: false, phone: false };
+  private state: State = { ready: false, progress: 0, world: "west", stop: null, open: null, beside: null, waiting: false, phone: false };
   private end = new AbortController();
 
   constructor(private canvas: HTMLCanvasElement, private fonts: Fonts, private emit: (s: State) => void, private onFrame: (f: Frame) => void) {
@@ -145,13 +147,30 @@ export class Journey {
       if (Math.abs(w.sum) >= 24) this.go(Math.sign(w.sum), fresh);
     }, { signal, passive: false });
 
-    let y0 = 0, x0 = 0, used = true;
-    addEventListener("touchstart", (e) => { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; used = e.touches.length > 1; }, { signal, passive: true });
+    let y0 = 0, x0 = 0, used = true, last = 0;
+    addEventListener("touchstart", (e) => { y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; used = e.touches.length > 1; if (this.roaming) { this.look.t = Infinity; this.look.v = 0; } }, { signal, passive: true });
+    for (const over of ["touchend", "touchcancel"]) addEventListener(over, () => { this.look.held = false; if (performance.now() - last > 80) this.look.v = 0; }, { signal, passive: true });
     addEventListener("touchmove", (e) => {
-      if (free(e) || e.touches.length > 1) return;
+      if (e.touches.length > 1) return;
+      const d = y0 - e.touches[0].clientY, side = x0 - e.touches[0].clientX, l = this.look;
+      if (l.held) { // the room follows the finger, and glides on when it lets go
+        if (e.cancelable) e.preventDefault();
+        const by = (side * this.stage.w) / innerWidth / this.scale, now = performance.now();
+        l.x += by;
+        l.v = lerp(l.v, by / Math.max(0.004, (now - last) / 1000), 0.4);
+        x0 = e.touches[0].clientX;
+        last = now;
+        return;
+      }
+      if (!used && this.phone && this.state.world === "armoury" && Math.abs(side) > Math.abs(d)) {
+        if (this.roaming && Math.abs(side) > 8) { used = l.held = true; last = performance.now(); x0 = e.touches[0].clientX; } // a look around
+        else if (this.room.at >= 0 && this.room.to < 0 && Math.abs(side) > 40) { used = true; const n = this.room.at + Math.sign(side); if (WEAPONS[n]) this.touch(`a${n + 1}`); } // on to the next weapon
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      if (free(e)) return;
       if (e.cancelable) e.preventDefault();
-      const d = y0 - e.touches[0].clientY;
-      if (used || Math.abs(d) < 26 || Math.abs(d) < Math.abs(x0 - e.touches[0].clientX)) return;
+      if (used || Math.abs(d) < 26 || Math.abs(d) < Math.abs(side)) return;
       used = true;
       this.go(Math.sign(d), true);
     }, { signal, passive: false });
@@ -226,16 +245,19 @@ export class Journey {
 
   // ---------------------------------------------------------------- loading
 
+  private wideOk = false; // can this phone play the whole room?
   private async pick(): Promise<Journey["kind"]> {
     if (!("VideoDecoder" in window)) return "still";
-    const w = this.phone ? 608 : 1824;
-    const ok = await VideoDecoder.isConfigSupported({ codec: this.phone ? "avc1.640020" : "avc1.64002a", codedWidth: w, codedHeight: 1154 }).then((r) => !!r.supported, () => false);
+    const w = this.phone ? 624 : 1648, h = 926;
+    const ok = await VideoDecoder.isConfigSupported({ codec: this.phone ? "avc1.640020" : "avc1.64002a", codedWidth: w, codedHeight: h }).then((r) => !!r.supported, () => false);
+    this.wideOk = ok && this.phone && await VideoDecoder.isConfigSupported({ codec: "avc1.64002a", codedWidth: FILMS.room.w, codedHeight: FILMS.room.h }).then((r) => !!r.supported, () => false);
     return ok ? (this.phone ? "phone" : "h264") : "still";
   }
   private clipAt(p: number): Clip { const w = worldAt(p); return w === "camp" ? "nest" : w; }
 
   private need(clip: Clip) {
     if (this.asked.has(clip)) return;
+    if (clip === "armoury" && this.wideOk) this.need("room");
     this.asked.add(clip);
     if (this.kind === "still") return void (clip === "glitch" || this.picture(clip));
     const pl = (this.players[clip] = new Player(this.stage.gl, FILMS[clip]));
@@ -289,11 +311,12 @@ export class Journey {
     else if (!stopAt(this.p)) this.goal = { at: nearestStop(this.p).at };
 
     const world = worldAt(this.p), here = this.goal || this.cut ? null : stopAt(this.p);
-    this.set({ world, stop: here?.id ?? null });
+    this.set({ world, stop: here?.id ?? null, beside: world === "armoury" && this.room.at >= 0 ? `a${this.room.at + 1}` : null });
     if (this.state.open && !here && !this.cut) this.set({ open: null });
 
     const inCity = this.p > lerp(...spans.doors, 0.4) && this.p < lerp(...spans.glitch, 0.5);
-    this.drive = inCity ? (this.drive + dt * (this.calm ? 1 : 1 + 0.5 * Math.min(1, Math.abs(this.v) * 1.2))) % (FILMS.city.frames / FPS) : 0;
+    const city = this.players.city, more = !city || city.loaded === 1 || city.reach > this.drive * FPS + 12; // on a slow line the walk waits for its film
+    this.drive = inCity ? (this.drive + (more ? dt : 0) * (this.calm ? 1 : 1 + 0.5 * Math.min(1, Math.abs(this.v) * 1.2))) % (FILMS.city.frames / FPS) : 0;
     if (world === "armoury") this.live(dt);
     if (this.state.ready) this.born += dt;
 
@@ -302,8 +325,9 @@ export class Journey {
     this.need(at);
     if (done(at)) for (const c of next) { this.need(c); if (!done(c)) break; }
     for (const c of ORDER) if (c !== at && !next.includes(c) && this.players[c]?.ready) this.players[c]!.free();
+    if (this.players.room?.ready && (!["city", "armoury"].includes(at) || this.room.at >= 0)) this.players.room.free();
     // they already hold the frame we would arrive on. Not in the city: starting a decoder costs the picture a beat, and
-    // the drive never stands still, so there it waits for the crash to cover it (see `there`)
+    // the walk never stands still, so there it waits for the crash to cover it (see `there`)
     if (here && this.state.ready && world !== "city" && done(at)) for (const c of world === "camp" ? [at, ...next] : next) {
       const pl = this.players[c];
       if (!pl || pl.ready || pl.failed) continue;
@@ -317,7 +341,7 @@ export class Journey {
     }
     if (!this.state.ready) {
       const clip = this.clipAt(this.p), pl = this.players[clip];
-      const progress = world === "camp" ? 1 /* the fire needs no footage */ : this.kind === "still" || pl?.failed ? (this.stills[clip] ? 1 : 0.3) : pl ? Math.min(1, pl.loaded / 0.3) * 0.9 + (pl.ready ? 0.1 : 0) : 0;
+      const progress = world === "camp" ? 1 /* the fire needs no footage */ : this.kind === "still" || pl?.failed ? (this.stills[clip] ? 1 : 0.3) : pl ? Math.min(1, pl.loaded / (clip === "city" ? 0.15 : 0.3)) * 0.9 + (pl.ready ? 0.1 : 0) : 0;
       const shown = lerp(this.state.progress, progress, 1 - Math.exp(-dt * 12));
       this.set({ progress: shown > 0.985 && progress === 1 ? 1 : shown, ready: shown > 0.985 && progress === 1 && this.free });
     }
@@ -345,6 +369,7 @@ export class Journey {
   /** Is there a picture for the world at this position? If not, sees to it. */
   private there(at: number) {
     const clip = this.clipAt(at), pl = this.players[clip];
+    if (clip === "armoury" && !this.players.room?.ready) this.players.room?.seek(0, 1, true);
     if (worldAt(at) === "camp" || pl?.failed || (pl?.ready && pl.reach >= (clip === "nest" ? seconds("nest", at) * FPS : 0))) return true;
     this.need(clip);
     if (this.kind === "still") return !!this.stills[clip];
@@ -353,7 +378,7 @@ export class Journey {
   }
   /** The first frame anyone sees of a clip, coming from the world before it or the one after. */
   private arrival(c: Clip, onward: boolean) {
-    const sec = onward ? { west: 0, city: 0, glitch: 0, armoury: 0, nest: 0.05 }[c] : { west: seconds("west", lerp(...spans.doors, 0.46)), city: 0, glitch: 4, armoury: 0, nest: SEC.n4 }[c];
+    const sec = onward ? { west: 0, city: 0, glitch: 0, armoury: 0, nest: 0.05, room: 0 }[c] : { west: seconds("west", lerp(...spans.doors, 0.46)), city: 0, glitch: 4, armoury: 0, nest: SEC.n4, room: 0 }[c];
     return Math.min(FILMS[c].frames - 1, Math.floor(sec * FPS));
   }
   private black(c: NonNullable<Journey["cut"]>, dt: number) {
@@ -389,20 +414,43 @@ export class Journey {
       r.sec += r.back ? -dt : dt;
       if (r.sec > ROOM[1]) { r.sec = ROOM[1]; r.back = true; }
       if (r.sec < ROOM[0]) { r.sec = ROOM[0]; r.back = false; }
-      if (this.p > spans.flame[0] + 0.02 || this.p < spans.glitch[1] - 0.02) return;
+      if (this.phone) this.glide(dt);
       return;
     }
     if (this.p !== stop("room").at) return this.leaveRoom();
     r.sec += dt;
     if (r.sec > stand[r.at][1]) this.jump(stand[r.at][0] + 0.25, 0.3);
   }
+  /** A phone in the room: the glide on arrival, then wherever the finger leaves it. */
+  private glide(dt: number) {
+    const l = this.look, [a, b, c, d] = GLIDE, half = this.stage.w / 2 / this.scale, end = FILMS.armoury.w - half;
+    if (this.p !== stop("room").at) { // from Night City it opens on the first weapons, from Hallownest on the last
+      const back = this.p > stop("room").at;
+      l.t = back ? b : 0;
+      l.v = 0;
+      l.held = false;
+      if (!back) l.x = HOME; else if (this.v < 0) l.x = lerp(l.x, FAR, 1 - Math.exp(-dt * 4));
+      return;
+    }
+    if (l.held) { l.x = Math.max(half, Math.min(end, l.x)); return; }
+    if (!Number.isFinite(l.t) || this.calm) { l.x = Math.max(half, Math.min(end, l.x + l.v * dt)); l.v *= Math.exp(-dt * 4); return; }
+    if (!this.state.ready || !this.whole) return;
+    l.t += dt;
+    const to = l.t < c ? smooth((l.t - a) / (b - a)) : 1 - smooth((l.t - c) / (d - c));
+    l.x = lerp(l.x, lerp(HOME, FAR, to), 1 - Math.exp(-dt * 5));
+    if (l.t > d + 1) l.t = Infinity;
+  }
+  /** Is the picture on screen wide enough to look around in? */
+  private whole = false;
+  private get roaming() { return this.whole && this.room.at < 0 && this.room.to < 0 && this.state.stop === "room" && !this.state.open; }
+  private get scale() { return (this.stage.h / FILMS.armoury.h) * 1.025; }
   private walk(n: number, then: () => void) {
     const r = this.room;
     if (r.at === n && r.to < 0) return then();
     const pl = this.players.armoury, next = n === r.at + 1 && r.to < 0, last = n === r.at - 1 && r.to < 0 && !!pl?.long;
     this.set({ open: null });
     if (last) { if (!r.side || r.sec < BACK[r.at][1] - 0.4) this.jump(BACK[r.at][1], 0.14); }
-    else if (next) this.jump(r.at < 0 ? ROOM[1] : STAND[r.at][1], 0.14);
+    else if (next) this.jump(r.at < 0 ? ROOM[1] : STAND[r.at][1], this.whole ? 0.32 : 0.14);
     else this.jump(STAND[n][0] - 0.6, 0.32);
     r.side = last ? 1 : 0;
     r.to = n;
@@ -411,6 +459,7 @@ export class Journey {
   }
   private leaveRoom(now = false) {
     const r = this.room;
+    if (now) this.look = { x: HOME, v: 0, t: 0, held: false, at: HOME };
     if (r.at < 0 && r.to < 0) return;
     r.at = r.to = -1;
     r.side = 0;
@@ -419,12 +468,12 @@ export class Journey {
     if (now) r.sec = ROOM[0]; else this.jump(ROOM[0], 0.4);
   }
   /** Goes to another moment of the recording under a short dissolve. */
-  private jump(sec: number, d: number) { this.dissolve("armoury", sec, d); this.room.sec = sec; }
-  private dissolve(clip: Clip, sec: number, d: number) {
-    const pl = this.players[clip], s = pl?.frame(), old = this.fades[clip];
+  private jump(sec: number, d: number) { this.dissolve(this.whole && this.players.room?.ready ? "room" : "armoury", sec, d, "armoury"); this.room.sec = sec; }
+  private dissolve(clip: Clip, sec: number, d: number, into = clip) {
+    const pl = this.players[clip], s = pl?.frame(), old = this.fades[into];
     if (!pl || !s) return;
     if (old) this.stage.gl.deleteTexture(old.tex);
-    this.fades[clip] = { tex: pl.keep(s), left: this.left(clip, s.frame), t: 0, d, want: Math.floor(sec * FPS) };
+    this.fades[into] = { tex: pl.keep(s), left: this.left(clip, s.frame), t: 0, d, want: Math.floor(sec * FPS), from: into === clip ? undefined : this.look.at };
   }
 
   // ---------------------------------------------------------------- pictures
@@ -432,11 +481,11 @@ export class Journey {
   private left(clip: Clip, f: number) { const src = FILMS[clip].src; return this.kind === "phone" ? (src ? src[Math.max(0, Math.min(src.length - 1, f))] : (FILMS[clip].w - FILMS[clip].pw) / 2) : 0; }
 
   private shot(clip: Clip, sec: number, dt: number, dir = 1, loop = false): { pic: Picture; f: number } | null {
-    const film = FILMS[clip], f = Math.max(0, Math.min(film.frames - 1, Math.floor(sec * FPS + 0.01))), pl = this.players[clip], roof = clip === "city" && this.kind === "h264" ? ROOF : 0;
+    const film = FILMS[clip], f = Math.max(0, Math.min(film.frames - 1, Math.floor(sec * FPS + 0.01))), pl = this.players[clip];
     pl?.seek(f, dir, loop);
     const s = pl?.frame(), fade = this.fades[clip];
     if (s) {
-      const pic: Picture = { tex: s.tex, w: this.kind === "phone" ? film.pw : film.w, h: film.h, th: film.h + roof, left: this.left(clip, s.frame) };
+      const pic: Picture = { tex: s.tex, w: this.kind === "phone" ? film.pw : film.w, h: film.h, left: this.left(clip, s.frame) };
       if (fade) {
         if (Math.abs(s.frame - f) < 8) fade.t += dt; // the new moment has to be there before the old one goes
         const mix = fade.t === 0 ? 1 : 1 - smooth(fade.t / fade.d);
@@ -445,7 +494,7 @@ export class Journey {
       return { f: s.frame, pic };
     }
     const still = this.stills[clip];
-    return still ? { f, pic: { tex: still, w: film.w, h: film.h, th: film.h, left: 0 } } : null;
+    return still ? { f, pic: { tex: still, w: film.w, h: film.h, left: 0 } } : null;
   }
 
   private view(clip: Clip, pic: Picture, f: number, zoom = 1, dx = 0, dy = 0): View {
@@ -518,20 +567,21 @@ export class Journey {
   private city(d: number, g: number, dt: number) {
     const st = this.stage, s = this.shot("city", this.drive, dt, 1, true);
     if (!s) return;
-    // the drive is a loop: its one cut is dressed as the interference that later takes over
+    // the walk is a loop: its one cut is dressed as the interference that later takes over
     const T = FILMS.city.frames / FPS, seam = this.calm ? 0 : Math.max(0, 1 - Math.min(this.drive, T - this.drive) / 0.1) * 0.5, fail = smooth((g - 0.04) / 0.32);
     const v = this.view("city", s.pic, s.f, 1 + 0.4 * (1 - smooth((d - 0.44) / 0.56)) + 0.05 * fail);
-    st.drawScene(s.pic, v, { gain: smooth((d - 0.47) / 0.16) * (1 - 0.45 * smooth((g - 0.03) / 0.12)) * (1 - smooth((g - 0.3) / 0.13)), glitch: Math.max(seam, fail * (0.35 + 0.65 * Math.abs(Math.sin(st.time * 7)))), red: smooth((g - 0.03) / 0.12) });
     const by = Math.max(0, (this.p - stop("drive").at) / 0.8), title = smooth((d - 0.72) / 0.28) * (1 - smooth((by - 0.32) / 0.3));
+    const glare = smooth((this.drive - 11.4) / 1.2) * (1 - smooth((this.drive - 15.6) / 1.4)); // he looks into the sun; the sky is held down while the pale title stands in it
+    st.drawScene(s.pic, v, { gain: (1 - 0.42 * glare * title) * smooth((d - 0.47) / 0.16) * (1 - 0.45 * smooth((g - 0.03) / 0.12)) * (1 - smooth((g - 0.3) / 0.13)), glitch: Math.max(seam, fail * (0.35 + 0.65 * Math.abs(Math.sin(st.time * 7)))), red: smooth((g - 0.03) / 0.12) });
     if (title > 0) {
-      const top = Math.max(0, this.top(v)), q = this.phone ? box(v.x - 190, top + 128 + this.low(v), 380, 300) : this.fit(box(152, 176, 1520, 580), v);
-      st.drawSprite(this.art.city, about(q, [912, 560], 1 + by ** 2 * 1.3), v, { alpha: 0.97 * title, parallax: this.calm ? 0 : -12, tint: [1, 0.96, 0.9], behind: { band: BAND } }, s.pic);
+      const top = Math.max(0, this.top(v)), q = this.phone ? box(v.x - 157, top + 118 + this.low(v), 315, 248) : this.fit(box(126, 146, 1258, 480), v);
+      st.drawSprite(this.art.city, about(q, [755, 464], 1 + by ** 2 * 1.3), v, { alpha: 0.97 * title, parallax: this.calm ? 0 : -12, tint: [1, 0.96, 0.9], behind: "light" }, s.pic);
     }
     for (const b of BOARDS) {
       const x = (this.p - stop(b.id).at) / 0.8;
       if (x < -1 || x > 0.8) continue;
       const size = x < 0 ? 1 / (1 - x * 5.5) : 1 / (1 - x * 1.05), hot = this.hotFor[b.id], bob = this.calm ? 0 : Math.sin(st.time * 1.3) * 3;
-      const q = about(this.fit(this.phone ? (b.phone.map((n, i) => (i % 2 ? n + this.low(v) : n + v.x - 912)) as Quad) : b.quad, v), b.vp, size).map((n, i) => (i % 2 ? n + bob : n)) as Quad;
+      const q = about(this.fit(this.phone ? (b.phone.map((n, i) => (i % 2 ? n + this.low(v) : n + v.x - 755)) as Quad) : b.quad, v), b.vp, size).map((n, i) => (i % 2 ? n + bob : n)) as Quad;
       const alpha = smooth((size - 0.18) / 0.2) * (1 - smooth((x - 0.25) / 0.3)) * (1 - smooth(g / 0.12));
       st.drawSprite(this.art[b.id], q, v, { alpha: alpha * lerp(0.96, 1, hot), parallax: this.calm ? 0 : -10 }, s.pic);
       st.drawSprite(this.art[b.id], q, v, { alpha: alpha * (0.12 + 0.55 * hot), mode: "light", scan: 1, parallax: this.calm ? 0 : -10 }, s.pic);
@@ -539,17 +589,23 @@ export class Journey {
     }
   }
 
-  /** Night City crashes: the game's own failure screen, laid over the drive as light. */
+  /** Night City crashes: the game's own failure screen, laid over the walk as light. */
   private failure(g: number, dt: number) {
     const s = this.shot("glitch", seconds("glitch", this.p), dt, Math.sign(this.v) || 1);
     if (s && this.players.glitch?.ready) this.stage.drawScene(s.pic, this.view("glitch", s.pic, s.f, this.phone ? 0.92 : 1.1), { add: true, gain: 1.5 * smooth(g / 0.06) * (1 - smooth((g - 0.9) / 0.08)) });
   }
 
   private armoury(g: number, f: number, dt: number) {
-    const st = this.stage, r = this.room, s = this.shot("armoury", r.sec, dt, r.at < 0 && r.to < 0 && r.back ? -1 : 1), wake = smooth((g - 0.82) / 0.18), dark = smooth(f / 0.4), i = r.at + 1, cam = r.side ? CAM_BACK : CAM;
+    const st = this.stage, r = this.room, idle = r.at < 0 && r.to < 0, sweep = FILMS.room.frames, at = Math.floor(r.sec * FPS + 0.01);
+    const all = idle && this.players.room ? this.shot("room", (r.back ? sweep - at : at) / FPS, dt, 1, true) : null, s = all ?? this.shot("armoury", r.sec, dt, idle && r.back ? -1 : 1), wake = smooth((g - 0.82) / 0.18), dark = smooth(f / 0.4), i = r.at + 1, cam = r.side ? CAM_BACK : CAM;
     if (!s) return;
-    const lean = this.phone && r.at >= 0 ? Math.max(-90, Math.min(90, (WEAPONS[r.at][0] + cam[i][0] - s.pic.left - s.pic.w / 2) * 0.55)) : 0;
-    const v = this.view("armoury", s.pic, s.f, 1 + 0.3 * dark, lean + 420 * dark, -420 * dark);
+    const clip = all ? "room" : "armoury", whole = this.phone && idle && s.pic.w === FILMS.armoury.w, look = this.look;
+    if (whole && !this.whole) look.x = look.at; // carry on from the narrow picture
+    this.whole = whole;
+    const lean = whole ? look.x - this.wide(clip, s.f) : this.phone && r.at >= 0 ? Math.max(-90, Math.min(90, (WEAPONS[r.at][0] + cam[i][0] - s.pic.left - s.pic.w / 2) * 0.55)) : 0;
+    const v = this.view(clip, s.pic, s.f, 1 + 0.3 * dark, lean + 420 * dark, -420 * dark), from = this.fades[clip]?.from;
+    if (s.pic.old && from !== undefined) s.pic.old.left += v.x - from; // the room stays where it was on screen while it fades
+    look.at = v.x;
     this.flameAt = this.toScreen(v, ...FLAME);
     let hot: SceneLook["hot"];
     const here = r.to < 0 && !f && g === 1;
@@ -559,9 +615,9 @@ export class Journey {
       if (here && cx > 40 && cx < 1610 && cy > 40 && cy < 890) this.spot(id, v, box(cx - rx, cy - ry, rx * 2, ry * 2));
     });
     st.drawScene(s.pic, v, { gain: wake * (1 - smooth((f - 0.26) / 0.18)), quiet: dark, light: { x: FLAME[0], y: FLAME[1], r: lerp(900, 130, dark), tint: [0.2, 0.5, 0.3] }, hot, glitch: g < 1 ? (1 - wake) * 0.9 : 0, red: g < 1 ? 1 - wake : 0 });
-    const title = r.at < 0 && r.to < 0 ? wake * (1 - smooth(f / 0.12)) : 0;
+    const title = idle ? wake * (1 - smooth(f / 0.12)) : 0;
     if (title > 0) {
-      if (this.phone) st.drawSprite(this.art.armoury, box(v.x - 184, 596, 368, 83), v, { mode: "light", alpha: 0.95 * title, tint: [1, 0.8, 0.46] }, s.pic);
+      if (this.phone) st.drawSprite(this.art.armoury, box((whole ? HOME : v.x) - 184, 596, 368, 83), v, { mode: "light", alpha: 0.95 * title, tint: [1, 0.8, 0.46] }, s.pic);
       else { // laid into the empty floor, along the tiles
         const inlay: Quad = [848, 528, 1428, 800, 1285, 867, 705, 595];
         st.drawSprite(this.art.armoury, inlay, v, { mode: "paint", alpha: 0.96 * title, tint: [2.1, 1.65, 0.95] }, s.pic);

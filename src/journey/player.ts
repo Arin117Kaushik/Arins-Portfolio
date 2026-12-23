@@ -1,7 +1,7 @@
 // Footage without a <video> element: WebCodecs decodes a stream with a key frame every GOP frames and each decoded
 // frame is copied to a texture, so the film can run on, run back or loop and never waits for a seek.
 
-export type Film = { frames: number; w: number; h: number; src?: number[]; scroll?: number[] };
+export type Film = { frames: number; w: number; h: number; src?: number[]; scroll?: number[]; pool?: number };
 export type Slot = { tex: WebGLTexture; frame: number; fresh: boolean };
 
 export const FPS = 60;
@@ -111,7 +111,7 @@ export class Player {
   private store(f: VideoFrame, n: number) {
     const gl = this.gl;
     let slot = this.pool.find((s) => s.frame === n);
-    if (!slot && this.pool.length < POOL) {
+    if (!slot && this.pool.length < (this.film.pool ?? POOL)) {
       slot = { tex: gl.createTexture()!, frame: -1, fresh: true };
       gl.bindTexture(gl.TEXTURE_2D, slot.tex);
       for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);

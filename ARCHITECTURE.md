@@ -30,7 +30,7 @@ On by default, and the choice to turn it off is remembered. A browser keeps a pa
 
 ## Footage
 
-`public/footage/<clip>.<h264|phone>.bin` is made from the recordings by `../portfolio-footage/film.py <clip> <kind>`: cropped past the game's interface, 60 frames a second, a key frame every 12 frames. To use a new recording, change its line in `FILM`, run `film.py`, then `meta.py` (phone windows, `films.json`), and put the seconds of the stops in `SEC` in `timeline.ts`. The Armoury has a second clip, `back`, for walking to the weapon before. `roof.py` makes the mask that lets the Night City title stand behind the car.
+`public/footage/<clip>.<h264|phone>.bin` is made from the recordings by `../portfolio-footage/film.py <clip> <kind>`: cropped past the game's interface, 60 frames a second, a key frame every 12 frames. To use a new recording, change its line in `FILM`, run `film.py`, then `meta.py` (phone windows, `films.json`), and put the seconds of the stops in `SEC` in `timeline.ts`. The Armoury has a second clip, `back`, for walking to the weapon before. The Night City title needs no mask: the walk starts in shadow, so letters are drawn only over what is bright (`behind: "light"`). `room` is one second of the whole armoury, there and back, for phones: they look around in it (a glide on arrival, then a finger) while every other phone film is a narrow window.
 
 A browser without WebCodecs gets one still per world. A browser without WebGL2 gets a short page with a link to the work page.
 

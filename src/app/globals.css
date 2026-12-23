@@ -153,6 +153,13 @@ ul { list-style: none; }
 .rack button:active { transform: translateY(0); }
 .rack button[aria-current] { opacity: 1; color: var(--accent); }
 .rack button[aria-current] .mark { scale: 1.55; }
+/* a phone cannot show the whole armoury at once, so there the weapons themselves are the buttons */
+.rack[data-pictures] { inset: auto 0 0; translate: none; justify-content: center; gap: 0; padding: 3.4rem .4rem max(.7rem, env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgb(16 6 12 / .82) 42%, rgb(16 6 12 / .94)); pointer-events: none; }
+.rack[data-pictures] button { flex: 0 1 4rem; min-width: 0; height: auto; justify-items: center; align-content: start; gap: .62rem; padding-top: .55rem; opacity: 1; pointer-events: auto; font: 500 min(.86rem, 3.45vw)/1 var(--font-armoury), serif; text-shadow: 0 1px 2px #000; }
+.rack[data-pictures][data-hide] button { pointer-events: none; }
+.rack i { width: min(2.65rem, 10.7vw); aspect-ratio: 1; rotate: 45deg; overflow: hidden; border: 1.5px solid #a97a3a; background: #250d15; transition: border-color .3s, box-shadow .3s, scale .4s var(--out); }
+.rack img { width: 176%; height: 176%; margin: -34% -38% -42%; max-width: none; rotate: -45deg; object-fit: cover; display: block; }
+.rack button:is([aria-current], :active) i { border-color: #ffd98a; box-shadow: 0 0 0 2px #250d15, 0 0 16px 2px rgb(255 170 70 / .6); scale: 1.1; }
 
 /* ------------------------------------------------------------ cards */
 .card { position: fixed; z-index: 25; top: 50%; width: min(25rem, calc(100vw - 2rem)); max-height: calc(100svh - 7rem); overflow-y: auto; scrollbar-width: none; translate: 0 -46%; color: var(--ink); font: 400 1.05rem/1.45 var(--face), serif; animation: arrive .75s var(--out) both; }

@@ -6,7 +6,7 @@ export type { Quad };
 
 export type View = { x: number; y: number; k: number }; // centre in picture pixels, screen pixels per picture pixel
 /** `left` is where a phone's narrow window starts in the full picture; `old` is a frame being faded out. */
-export type Picture = { tex: WebGLTexture; w: number; h: number; th: number; left: number; old?: { tex: WebGLTexture; left: number; mix: number } };
+export type Picture = { tex: WebGLTexture; w: number; h: number; left: number; old?: { tex: WebGLTexture; left: number; mix: number } };
 type RGB = [number, number, number];
 
 export type Reveal = { kind: "all" } | { kind: "glow"; x: number; y: number; r: number; soft: number };
@@ -27,7 +27,7 @@ export type SpriteLook = {
   tint?: RGB;
   parallax?: number;
   scan?: number;
-  behind?: "sky" | { band: number }; // only over open sky, or hidden by the mask stored under the picture
+  behind?: "sky" | "light"; // only over open sky, or only over the bright distance
 };
 
 const VERT = `#version 300 es
@@ -35,11 +35,11 @@ in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 
 const COMMON = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D uA, uB; uniform float uTime, uAmp, uLeft; uniform vec3 uPic; uniform vec2 uRes, uMouse; uniform vec3 uView;
+uniform sampler2D uA, uB; uniform float uTime, uAmp, uLeft; uniform vec2 uPic; uniform vec2 uRes, uMouse; uniform vec3 uView;
 out vec4 o;
 vec2 frag(){ return vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y); }
 vec2 toFrame(vec2 f){ return uView.xy + (f - uRes*.5)/uView.z; }
-vec3 one(sampler2D t, float left, vec2 p){ return texture(t, vec2(clamp(p.x - left, .5, uPic.x - .5), clamp(p.y, .5, uPic.y - 1.))/uPic.xz).rgb; }
+vec3 one(sampler2D t, float left, vec2 p){ float w = float(textureSize(t, 0).x); return texture(t, vec2(clamp(p.x - left, .5, w - .5), clamp(p.y, .5, uPic.y - 1.))/vec2(w, uPic.y)).rgb; } // a fading frame can be of another width
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.5453); }
 `;
 
@@ -47,11 +47,11 @@ const SCENE = COMMON + `
 uniform float uGain, uQuiet, uGlitch, uRed, uHotK, uMix, uLeftB; uniform vec4 uHot; uniform vec3 uLight, uLightC, uHotC;
 uniform int uRev; uniform vec4 uRevP;
 vec3 pic(sampler2D t, float left, vec2 p){                       // Catmull-Rom in five taps, then a touch of the sharpness that enlarging takes away
-  vec2 q = vec2(clamp(p.x - left, 1., uPic.x - 1.), clamp(p.y, 1., uPic.y - 1.5));
+  vec2 size = vec2(textureSize(t, 0).x, uPic.y), q = vec2(clamp(p.x - left, 1., size.x - 1.), clamp(p.y, 1., uPic.y - 1.5));
   vec2 c = floor(q - .5) + .5, f = q - c, w0 = f*(-.5 + f*(1. - .5*f)), w1 = 1. + f*f*(-2.5 + 1.5*f), w2 = f*(.5 + f*(2. - 1.5*f)), w3 = f*f*(-.5 + .5*f);
   vec2 w12 = w1 + w2, t0 = c - 1., t3 = c + 2., t12 = c + w2/w12; t3.y = min(t3.y, uPic.y - .5); t12.y = min(t12.y, uPic.y - .5);
-  vec4 s = vec4(texture(t, vec2(t12.x, t0.y)/uPic.xz).rgb, 1.)*(w12.x*w0.y) + vec4(texture(t, vec2(t0.x, t12.y)/uPic.xz).rgb, 1.)*(w0.x*w12.y)
-    + vec4(texture(t, t12/uPic.xz).rgb, 1.)*(w12.x*w12.y) + vec4(texture(t, vec2(t3.x, t12.y)/uPic.xz).rgb, 1.)*(w3.x*w12.y) + vec4(texture(t, vec2(t12.x, t3.y)/uPic.xz).rgb, 1.)*(w12.x*w3.y);
+  vec4 s = vec4(texture(t, vec2(t12.x, t0.y)/size).rgb, 1.)*(w12.x*w0.y) + vec4(texture(t, vec2(t0.x, t12.y)/size).rgb, 1.)*(w0.x*w12.y)
+    + vec4(texture(t, t12/size).rgb, 1.)*(w12.x*w12.y) + vec4(texture(t, vec2(t3.x, t12.y)/size).rgb, 1.)*(w3.x*w12.y) + vec4(texture(t, vec2(t12.x, t3.y)/size).rgb, 1.)*(w12.x*w3.y);
   vec3 m = max(s.rgb/s.a, 0.), a = one(t, left, p + vec2(1., 0.)), b = one(t, left, p - vec2(1., 0.)), d = one(t, left, p + vec2(0., 1.)), e = one(t, left, p - vec2(0., 1.));
   vec3 lo = min(m, min(min(a, b), min(d, e))), hi = max(m, max(max(a, b), max(d, e)));
   return clamp(m + (m - (a + b + d + e)*.25)*.45, lo, hi);       // never brighter or darker than its neighbours, so no halos
@@ -74,13 +74,16 @@ void main(){
 }`;
 
 const SPRITE = COMMON + `
-uniform sampler2D uTex; uniform mat3 uH; uniform float uAlpha, uScan, uBand; uniform vec3 uTint; uniform int uMode, uBehind;
+uniform sampler2D uTex; uniform mat3 uH; uniform float uAlpha, uScan; uniform vec3 uTint; uniform int uMode, uBehind;
 void main(){
   vec2 p = toFrame(frag()), q = p - uMouse*uAmp; vec3 h = uH*vec3(q, 1.); vec2 u = h.xy/h.z;
   if (h.z <= 0. || any(lessThan(u, vec2(0.))) || any(greaterThan(u, vec2(1.)))) discard;
   vec4 t = texture(uTex, u); float a = uAlpha; vec3 lit = vec3(1.);
   if (uBehind == 1) { vec3 c = one(uA, uLeft, p); a *= smoothstep(.30, .46, c.b)*smoothstep(-.16, -.06, c.b - c.r); }     // the open sky is the only thing this blue or this white
-  else if (uBehind == 2 && p.y > uBand) a *= 1. - smoothstep(.08, .92, texture(uA, vec2(p.x - uLeft, uPic.y + min(p.y - uBand, 126.) + .5)/uPic.xz).g);
+  else if (uBehind == 2) { // the bright distance: whatever is dark is near, and stands in front
+    float l = 0.; for (int i = 0; i < 9; i++) l += dot(one(uA, uLeft, p + (vec2(i % 3, i / 3) - 1.)*2.6), vec3(.033, .066, .012));
+    a *= mix(.3, 1., smoothstep(.10, .24, l));
+  }
   if (uMode == 0) lit = .12 + one(uA, uLeft, p)*1.35;
   if (uMode == 2) {
     float line = .86 + .14*sin(q.y*2.1 - uTime*5.), band = smoothstep(.985, 1., sin(u.y*3. - uTime*1.1));
@@ -230,7 +233,7 @@ export class Stage {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, pic?.tex ?? this.blank);
     gl.uniform1i(u.uA, 0);
-    gl.uniform3f(u.uPic, pic?.w ?? 1, pic?.h ?? 1, pic?.th ?? 1);
+    gl.uniform2f(u.uPic, pic?.w ?? 1, pic?.h ?? 1);
     gl.uniform1f(u.uLeft, pic?.left ?? 0);
     gl.uniform2f(u.uRes, this.w, this.h);
     gl.uniform2f(u.uMouse, this.mouse[0], this.mouse[1]);
@@ -277,8 +280,7 @@ export class Stage {
     gl.uniform1i(u.uTex, 2);
     gl.uniformMatrix3fv(u.uH, true, quadToUnit(quad));
     gl.uniform1f(u.uAlpha, k.alpha);
-    gl.uniform1i(u.uBehind, !pic || !k.behind ? 0 : k.behind === "sky" ? 1 : pic.th > pic.h ? 2 : 0);
-    gl.uniform1f(u.uBand, typeof k.behind === "object" ? k.behind.band : 0);
+    gl.uniform1i(u.uBehind, !pic || !k.behind ? 0 : k.behind === "sky" ? 1 : 2);
     gl.uniform1f(u.uScan, k.scan ?? 0);
     gl.uniform3fv(u.uTint, k.tint ?? [1, 1, 1]);
     gl.uniform1i(u.uMode, { paint: 0, solid: 1, light: 2 }[k.mode ?? "solid"]);

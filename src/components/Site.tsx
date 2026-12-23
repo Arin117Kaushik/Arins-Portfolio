@@ -12,7 +12,7 @@ import Loader from "./Loader";
 import { Calm, Halo, Mark, Note } from "./marks";
 
 const order: WorldId[] = ["west", "city", "armoury", "nest", "camp"];
-const first: State = { ready: false, progress: 0, world: "west", stop: null, open: null, waiting: false, phone: false };
+const first: State = { ready: false, progress: 0, world: "west", stop: null, open: null, beside: null, waiting: false, phone: false };
 
 /** Progress along the nav: every world gets an equal length of line, however long its scroll is. */
 function along(p: number) {
@@ -151,7 +151,7 @@ export default function Site() {
   const enter = (w: WorldId) => { sound().press(); sound().rush(); if (s.open) journey.current?.close(); journey.current?.enter(w); };
   const touch = (id: string, el: HTMLElement) => { sound().press(); opener.current = el; journey.current?.touch(id); };
   const turn = useCallback(() => sound().page(), []);
-  const open = items.find((p) => p.id === s.open), here = items.filter((p) => p.world === s.world);
+  const open = items.find((p) => p.id === s.open), here = items.filter((p) => p.world === s.world), pictures = s.phone && s.world === "armoury";
 
   return (
     <>
@@ -199,9 +199,14 @@ export default function Site() {
         </div>
 
         {here.length > 0 && (
-          <div className="rack" role="group" aria-label={worlds.find((w) => w.id === s.world)?.holds} data-hide={!!s.open || undefined}>
+          <div className="rack" data-pictures={pictures || undefined} role="group" aria-label={worlds.find((w) => w.id === s.world)?.holds} data-hide={!!s.open || (pictures && s.stop !== "room") || undefined}>
             {here.map((p) => (
-              <button key={p.id} type="button" onClick={(e) => touch(p.id, e.currentTarget)} aria-current={(s.open ?? s.stop) === p.id ? "true" : undefined} aria-label={`${p.object}: ${p.name}`} title={p.name}><Mark world={s.world} /></button>
+              <button key={p.id} type="button" onClick={(e) => touch(p.id, e.currentTarget)} aria-current={(s.open ?? s.beside ?? s.stop) === p.id ? "true" : undefined} aria-label={`${p.object}: ${p.name}`} title={p.name}>
+                {pictures
+                  // eslint-disable-next-line @next/next/no-img-element -- a small, already sized picture
+                  ? <><i><img src={`/plates/${p.id}.webp`} alt="" width={240} height={240} /></i><span>{p.name}</span></>
+                  : <Mark world={s.world} />}
+              </button>
             ))}
           </div>
         )}

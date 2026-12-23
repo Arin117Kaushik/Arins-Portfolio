@@ -14,3 +14,5 @@ npm run dev
 ## Credits
 
 The footage and music belong to their owners: Rockstar Games (Red Dead Redemption 2), CD Projekt Red (Cyberpunk 2077), Supergiant Games (Hades), Team Cherry (Hollow Knight), Microsoft (Halo), and Kanehito Yamada, Tsukasa Abe, Madhouse and Evan Call (Frieren). The ring uses pictures from NASA and ESO/S. Brunier. This is a personal, non-commercial project.
+
+The typefaces in `src/app/fonts` are open fonts from Google Fonts, under the SIL Open Font License.

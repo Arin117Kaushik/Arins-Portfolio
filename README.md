@@ -1,36 +1,14 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Arin Kaushik's portfolio
 
-## Getting Started
+A portfolio you travel through. Four game worlds hold the four parts of it: The West is about me, Night City is my work, The Armoury is my skills and Hallownest is my experience. It ends at a campfire, where the contact links are.
 
-First, run the development server:
+Built with Next.js, WebGL2, WebCodecs and Web Audio. [ARCHITECTURE.md](ARCHITECTURE.md) explains how it works.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Credits
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The footage and music belong to their owners: Rockstar Games (Red Dead Redemption 2), CD Projekt Red (Cyberpunk 2077), Supergiant Games (Hades), Team Cherry (Hollow Knight), Microsoft (Halo), and Kanehito Yamada, Tsukasa Abe, Madhouse and Evan Call (Frieren). The ring uses pictures from NASA and ESO/S. Brunier. This is a personal, non-commercial project.

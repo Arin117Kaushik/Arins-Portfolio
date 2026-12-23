@@ -341,6 +341,7 @@ export class Journey {
     }
     if (!this.state.ready) {
       const clip = this.clipAt(this.p), pl = this.players[clip];
+      if (clip === "armoury" && this.players.room?.ready && !pl?.ready) pl?.seek(this.arrival(clip, true), 1); // on a phone the whole room is drawn as soon as it is in, and then nobody else asks for this one
       const progress = world === "camp" ? 1 /* the fire needs no footage */ : this.kind === "still" || pl?.failed ? (this.stills[clip] ? 1 : 0.3) : pl ? Math.min(1, pl.loaded / (clip === "city" ? 0.15 : 0.3)) * 0.9 + (pl.ready ? 0.1 : 0) : 0;
       const shown = lerp(this.state.progress, progress, 1 - Math.exp(-dt * 12));
       this.set({ progress: shown > 0.985 && progress === 1 ? 1 : shown, ready: shown > 0.985 && progress === 1 && this.free });

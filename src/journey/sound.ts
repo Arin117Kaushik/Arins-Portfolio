@@ -7,6 +7,12 @@ const SONGS: Place[] = ["ring", "west", "city", "armoury", "nest", "camp", "work
 /** A moment of nothing: tells whether this browser lets a page make sound yet, without fetching anything. */
 const HUSH = `data:audio/wav;base64,UklGRuwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YcgAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==`;
 
+/** How loud everything is, 0 to 1. */
+const LEVEL = 0.5;
+/** Runs in the page itself, before the rest of the site has loaded: the first song starts at once where the browser
+ * allows it, and is already here for the first press where it does not. */
+export const OPENING = `if(localStorage.getItem("sound")!=="0"){const a=window.song=new Audio("/music/"+(location.pathname.startsWith("/work")?"work":"ring")+".m4a");a.loop=true;a.preload="auto";a.volume=${LEVEL};a.play().catch(()=>{})}`;
+
 export class Sound {
   /** What the visitor wants. On, unless they turned it off here before. */
   on = localStorage.getItem("sound") !== "0";
@@ -17,14 +23,15 @@ export class Sound {
   private songs = {} as Record<Place, { el: HTMLAudioElement; gain: GainNode; rest: number }>;
   private noise!: AudioBuffer;
   private place: Place = "ring";
+  private first = (window as unknown as { song?: HTMLAudioElement }).song;
 
   constructor() {
     // a browser keeps a page silent until its visitor has pressed something: the first press anywhere starts the song
     const press = (e: Event) => { if (!(e.target as Element).closest?.("[data-sound]")) this.wake(); };
-    for (const k of ["pointerdown", "click", "keydown"]) addEventListener(k, press, { capture: true, passive: true });
+    for (const k of ["pointerdown", "pointerup", "click", "keydown"]) addEventListener(k, press, { capture: true, passive: true });
     document.addEventListener("visibilitychange", () => { if (!this.ctx) return; if (document.hidden) void this.ctx.suspend(); else if (this.on) void this.ctx.resume(); });
     setInterval(() => this.fire(), 420);
-    if (this.on) new Audio(HUSH).play().then(() => this.wake(true), () => {});
+    if (this.on) (this.first ?? new Audio(HUSH)).play().then(() => this.wake(true), () => {});
   }
 
   /** Whether anything can really be heard. */
@@ -41,7 +48,7 @@ export class Sound {
     this.on = !this.live;
     localStorage.setItem("sound", this.on ? "1" : "0");
     if (this.on) { this.wake(); this.press(); }
-    if (this.ctx) { this.master.gain.setTargetAtTime(this.on ? 0.8 : 0, this.ctx.currentTime, 0.25); this.play(); }
+    if (this.ctx) { this.master.gain.setTargetAtTime(this.on ? LEVEL : 0, this.ctx.currentTime, 0.25); this.play(); }
     this.heard?.();
   }
 
@@ -49,15 +56,17 @@ export class Sound {
     const c = (this.ctx = new AudioContext());
     c.onstatechange = () => this.heard?.();
     this.master = c.createGain();
-    this.master.gain.value = 0.8;
+    this.master.gain.value = LEVEL;
     this.master.connect(c.destination);
     this.noise = c.createBuffer(1, c.sampleRate * 4, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0, b = 0; i < d.length; i++) { b = 0.97 * b + 0.03 * (Math.random() * 2 - 1); d[i] = b * 6; }
     for (const w of SONGS) {
-      const el = new Audio(HUSH), gain = c.createGain();
-      gain.gain.value = 0;
-      c.createMediaElementSource(el).connect(gain).connect(this.master);
+      const first = this.first?.src.endsWith(`/${w}.m4a`), el = first ? this.first! : new Audio(HUSH), gain = c.createGain();
+      gain.gain.value = first ? 1 : 0;
+      gain.connect(this.master);
+      const join = () => { c.createMediaElementSource(el).connect(gain); el.volume = 1; };
+      if (first) void c.resume().then(join); else join(); // the first song plays by itself until the mixer is awake: joined earlier, it would wait for it
       this.songs[w] = { el, gain, rest: 0 };
       void el.play().catch(() => {}); // phones only let a song start later if it was first touched by this very press
     }

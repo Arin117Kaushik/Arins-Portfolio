@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { OPENING } from "@/journey/sound";
 import { me } from "@/lib/content";
 import "./globals.css";
 
@@ -27,7 +28,10 @@ export const viewport: Viewport = { themeColor: "#000000" };
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={[west, book, city, cityText, armoury, nest, hull, visor, mage, spell].map((f) => f.variable).join(" ")} suppressHydrationWarning>
-      <body>{children}</body>
+      <body>
+        <script dangerouslySetInnerHTML={{ __html: OPENING }} />
+        {children}
+      </body>
     </html>
   );
 }

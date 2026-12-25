@@ -26,7 +26,7 @@ The ring starts first and the first world loads behind it: started together they
 
 ## Sound
 
-On by default, and the choice to turn it off is remembered. A browser keeps a page silent until its visitor's first press, so the first press anywhere starts the song. One player is shared by both pages. The old song only fades once the new one can really be heard, and every file starts on its first note: dead air there becomes a hole between two worlds.
+On by default, and the choice to turn it off is remembered. A browser keeps a page silent until its visitor's first press, so the first press anywhere starts the song. The first song is asked for by a line in the page itself (`OPENING`), so it starts on arrival where the browser allows it and is already loaded for that press where it does not. `LEVEL` is how loud everything is. One player is shared by both pages. The old song only fades once the new one can really be heard, and every file starts on its first note: dead air there becomes a hole between two worlds.
 
 ## Footage
 
@@ -42,4 +42,4 @@ Every push to `master` publishes to https://arinkaushik.vercel.app through Verce
 
 ## Checks
 
-`npm test`, then with the dev server running, in `../portfolio-footage`: `use.py a|b|c` (a visitor on desktop and phone), `gate.py menu|return|keys|off|phone|blocked` (the ring's menu, the way back, sound on and off), `song.py back|on fast|slow` (no hush between songs), `walk.py desk|phone` (Hallownest), `bar.py` (the top bar at every width), `door.py` and `stall.py` (the work page), `read.py` (contrast), `smooth.py desk|phone` and `pace.py down|up` (smoothness), `odd.py slow nodecoder nogl calm`, `shots.py desk|phone|short|square|wide <name> <positions>`.
+`npm test`, then with the dev server running, in `../portfolio-footage`: `use.py a|b|c` (a visitor on desktop and phone), `gate.py menu|return|keys|off|phone|blocked` (the ring's menu, the way back, sound on and off), `song.py back|on fast|slow` (no hush between songs), `start.py <address> <allowed|pressed> [work] [Mbps]` (how long the first song takes), `walk.py desk|phone` (Hallownest), `bar.py` (the top bar at every width), `door.py` and `stall.py` (the work page), `read.py` (contrast), `smooth.py desk|phone` and `pace.py down|up` (smoothness), `odd.py slow nodecoder nogl calm`, `shots.py desk|phone|short|square|wide <name> <positions>`.

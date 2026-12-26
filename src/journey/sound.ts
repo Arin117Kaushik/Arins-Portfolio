@@ -8,7 +8,7 @@ const SONGS: Place[] = ["ring", "west", "city", "armoury", "nest", "camp", "work
 const HUSH = `data:audio/wav;base64,UklGRuwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YcgAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==`;
 
 /** How loud everything is, 0 to 1. */
-const LEVEL = 0.5;
+const LEVEL = 0.32;
 /** Runs in the page itself, before the rest of the site has loaded: the first song starts at once where the browser
  * allows it, and is already here for the first press where it does not. */
 export const OPENING = `if(localStorage.getItem("sound")!=="0"){const a=window.song=new Audio("/music/"+(location.pathname.startsWith("/work")?"work":"ring")+".m4a");a.loop=true;a.preload="auto";a.volume=${LEVEL};a.play().catch(()=>{})}`;

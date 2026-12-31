@@ -24,6 +24,12 @@ The West holds About (the book), Night City holds Work (three billboards), The A
 
 The ring starts first and the first world loads behind it: started together they fight for the graphics card and both come late. Nothing is chosen for the visitor: a row fills under the pointer, and pressing it calls `journey.begin(world)`. If that world is still arriving, the fill shows how far it is. Then `Ring.fire()` turns to face the ring and cuts a hole in its canvas, `journey.free` lets the scene begin at that moment, and the menu leaves. The ring in the nav goes back: `journey.rest()`, then `Ring.shut()` plays the way in backwards. Without WebGL2 the menu simply fades.
 
+## The light
+
+One light carries the visitor through every crossing: the West's sun, the gap between the saloon doors, the red sun on the first billboard, the other boards in their colours, the last pixel of the crash, the armoury's brazier, the knight, the campfire. `belongs()` in `journey.ts` says where it is for each position, so going back plays it in reverse. A jump from the menu closes the world around the light, flies it over and opens the next one from it (`fly()`, `carry()`); if that world is still arriving, the light hovers. Calm motion gets plain fades.
+
+Cards grow out of the object that was pressed and go back into it (`src/components/Card.tsx`). Titles arrive in their world's own way (`come` in `stage.ts`: paint, neon, gold, mist). The top bar changes its lettering while its words are faded out, and tries every world's lettering on during loading, because drawing it for the first time stops the picture for up to half a second.
+
 ## Sound
 
 On by default, and the choice to turn it off is remembered. A browser keeps a page silent until its visitor's first press, so the first press anywhere starts the song. The first song is asked for by a line in the page itself (`OPENING`), so it starts on arrival where the browser allows it and is already loaded for that press where it does not. `LEVEL` is how loud everything is. One player is shared by both pages. The old song only fades once the new one can really be heard, and every file starts on its first note: dead air there becomes a hole between two worlds.

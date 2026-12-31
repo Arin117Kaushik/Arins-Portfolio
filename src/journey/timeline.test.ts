@@ -1,7 +1,7 @@
 // node --test src/journey/timeline.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seconds, pace, STOPS, LENGTH, SEC, worldAt, entrance, spans, stop, nextStop, quadToUnit } from "./timeline.ts";
+import { seconds, pace, STOPS, LENGTH, SEC, worldAt, entrance, spans, stop, nextStop, onQuad, quadToUnit } from "./timeline.ts";
 
 test("clip time never runs backwards while scrolling on", () => {
   for (const w of ["west", "glitch", "nest"] as const) for (let p = 0, last = -1; p <= LENGTH; p += 0.01) { const s = seconds(w, p); assert.ok(s >= last - 1e-9, `${w} at ${p}`); last = s; }
@@ -30,4 +30,5 @@ test("a wall's corners map to the unit square, inside points stay in front", () 
   const at = (x: number, y: number) => { const z = m[6] * x + m[7] * y + m[8]; assert.ok(z > 0); return [(m[0] * x + m[1] * y + m[2]) / z, (m[3] * x + m[4] * y + m[5]) / z]; };
   const want = [[0, 0], [1, 0], [1, 1], [0, 1]];
   for (let i = 0; i < 4; i++) at(q[i * 2], q[i * 2 + 1]).forEach((v, j) => assert.ok(Math.abs(v - want[i][j]) < 1e-6));
+  at(...onQuad([...q], 0.77, 0.3)).forEach((v, j) => assert.ok(Math.abs(v - [0.77, 0.3][j]) < 1e-6));
 });

@@ -74,8 +74,8 @@ export const worldSpan = (w: WorldId): Span => { const i = STARTS.findIndex(([id
 export const entrance = (w: WorldId) => stop({ west: "book", city: "c1", armoury: "room", nest: "n1", camp: "camp" }[w]).at;
 
 export type Quad = [number, number, number, number, number, number, number, number]; // top left, top right, bottom right, bottom left
-/** Maps a quad's corners to the unit square: solves the projective transform, then inverts it. */
-export function quadToUnit(q: Quad): number[] {
+/** The projective transform that lays the unit square on a quad, row-major with a last value of 1. */
+function unitToQuad(q: Quad) {
   const [x0, y0, x1, y1, x2, y2, x3, y3] = q;
   const dx1 = x1 - x2, dx2 = x3 - x2, sx = x0 - x1 + x2 - x3;
   const dy1 = y1 - y2, dy2 = y3 - y2, sy = y0 - y1 + y2 - y3;
@@ -83,6 +83,16 @@ export function quadToUnit(q: Quad): number[] {
   const g = (sx * dy2 - dx2 * sy) / det, h = (dx1 * sy - sx * dy1) / det;
   const a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, c = x0;
   const d = y1 - y0 + g * y1, e = y3 - y0 + h * y3, f = y0;
+  return [a, b, c, d, e, f, g, h];
+}
+/** Where a point of the unit square lies on a quad. */
+export function onQuad(q: Quad, u: number, v: number): [number, number] {
+  const [a, b, c, d, e, f, g, h] = unitToQuad(q), z = g * u + h * v + 1;
+  return [(a * u + b * v + c) / z, (d * u + e * v + f) / z];
+}
+/** Maps a quad's corners to the unit square. */
+export function quadToUnit(q: Quad): number[] {
+  const [x0, y0, , , x2, y2] = q, [a, b, c, d, e, f, g, h] = unitToQuad(q);
   // inverse, row-major [a b c; d e f; g h 1]; sign kept so points in front have a positive third value
   const m = [e - f * h, c * h - b, b * f - c * e, f * g - d, a - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d];
   const s = Math.sign(m[8] + m[6] * ((x0 + x2) / 2) + m[7] * ((y0 + y2) / 2)) || 1;

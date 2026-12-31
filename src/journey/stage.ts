@@ -28,6 +28,8 @@ export type SpriteLook = {
   parallax?: number;
   scan?: number;
   behind?: "sky" | "light"; // only over open sky, or only over the bright distance
+  /** How a title arrives, and how much of it is there. Brushed on, switched on, poured, or gathered out of light. */
+  come?: { how: "paint" | "neon" | "gold" | "mist"; show: number };
 };
 
 const VERT = `#version 300 es
@@ -74,20 +76,30 @@ void main(){
 }`;
 
 const SPRITE = COMMON + `
-uniform sampler2D uTex; uniform mat3 uH; uniform float uAlpha, uScan; uniform vec3 uTint; uniform int uMode, uBehind;
+uniform sampler2D uTex; uniform mat3 uH; uniform float uAlpha, uScan; uniform vec3 uTint; uniform int uMode, uBehind, uCome; uniform float uShow; uniform vec4 uHole;
+float soft(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main(){
+  if (uMode == 3) { o = vec4(0., 0., 0., uAlpha*smoothstep(uHole.z*(1. - uHole.w), uHole.z, length(frag() - uHole.xy))); return; }
   vec2 p = toFrame(frag()), q = p - uMouse*uAmp; vec3 h = uH*vec3(q, 1.); vec2 u = h.xy/h.z;
   if (h.z <= 0. || any(lessThan(u, vec2(0.))) || any(greaterThan(u, vec2(1.)))) discard;
-  vec4 t = texture(uTex, u); float a = uAlpha; vec3 lit = vec3(1.);
+  float e = 0.; if (uCome == 4) e = clamp(uShow*1.7 - abs(u.x - .5)*1.4, 0., 1.);
+  vec4 t = uCome == 4 ? texture(uTex, u, (1. - e)*5.) : texture(uTex, u); float a = uAlpha; vec3 lit = vec3(1.);
+  if (uCome == 1) a *= smoothstep(0., .14, uShow*1.14 - u.x*.5 - soft(u*vec2(34., 46.))*.32 - soft(u*vec2(7., 90.))*.18);
+  else if (uCome == 2) { // one word, then the other: two tries, then it holds. Never more than three flashes
+    vec2 s = vec2(textureSize(uTex, 0)); float w = s.y*2. > s.x ? step(.5, u.y) : step(.555, u.x), k = clamp(uShow*1.45 - w*.45, 0., 1.);
+    a *= max(smoothstep(.06, .12, k)*(1. - smoothstep(.16, .26, k))*.55, max(smoothstep(.36, .42, k)*(1. - smoothstep(.46, .56, k))*.8, smoothstep(.66, .8, k)));
+  }
+  else if (uCome == 3) { float k = uShow*1.2 - u.x; a *= smoothstep(0., .05, k); lit += vec3(1.5, 1., .5)*exp(-k*k*90.)*step(uShow, .999); }
+  else if (uCome == 4) a *= e*e;
   if (uBehind == 1) { vec3 c = one(uA, uLeft, p); a *= smoothstep(.30, .46, c.b)*smoothstep(-.16, -.06, c.b - c.r); }     // the open sky is the only thing this blue or this white
   else if (uBehind == 2) { // the bright distance: whatever is dark is near, and stands in front
     float l = 0.; for (int i = 0; i < 9; i++) l += dot(one(uA, uLeft, p + (vec2(i % 3, i / 3) - 1.)*2.6), vec3(.033, .066, .012));
     a *= mix(.3, 1., smoothstep(.10, .24, l));
   }
-  if (uMode == 0) lit = .12 + one(uA, uLeft, p)*1.35;
+  if (uMode == 0) lit *= .12 + one(uA, uLeft, p)*1.35;
   if (uMode == 2) {
     float line = .86 + .14*sin(q.y*2.1 - uTime*5.), band = smoothstep(.985, 1., sin(u.y*3. - uTime*1.1));
-    vec3 c = t.rgb*uTint*mix(1., line + band*.5, uScan); o = vec4(c*a, t.a*.55*a*mix(.35, 1., uScan)); return;
+    vec3 c = t.rgb*lit*uTint*mix(1., line + band*.5, uScan); o = vec4(c*a, t.a*.55*a*mix(.35, 1., uScan)); return;
   }
   o = vec4(t.rgb*lit*uTint, t.a)*a;
 }`;
@@ -283,11 +295,23 @@ export class Stage {
     gl.uniform1i(u.uBehind, !pic || !k.behind ? 0 : k.behind === "sky" ? 1 : 2);
     gl.uniform1f(u.uScan, k.scan ?? 0);
     gl.uniform3fv(u.uTint, k.tint ?? [1, 1, 1]);
+    gl.uniform1i(u.uCome, k.come && k.come.show < 1 ? { paint: 1, neon: 2, gold: 3, mist: 4 }[k.come.how] : 0);
+    gl.uniform1f(u.uShow, k.come?.show ?? 1);
     gl.uniform1i(u.uMode, { paint: 0, solid: 1, light: 2 }[k.mode ?? "solid"]);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(x0, this.h - y1, x1 - x0, y1 - y0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.SCISSOR_TEST);
+  }
+
+  /** Dark over everything but a soft round window. */
+  drawNight(x: number, y: number, r: number, alpha = 1) {
+    const { gl } = this, u = this.sprite.u;
+    this.common(this.sprite, null, { x: 0, y: 0, k: 1 }, 0);
+    gl.uniform1f(u.uAlpha, alpha);
+    gl.uniform4f(u.uHole, x, y, Math.max(0.01, r), 0.55);
+    gl.uniform1i(u.uMode, 3);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
   /** The night camp. `top` is where its frame starts on screen, so the camera can tilt down into it. */

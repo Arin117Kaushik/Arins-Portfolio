@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { about, credits, items, me, worlds, type WorldId } from "@/lib/content";
+import { about, credits, items, me, worlds, type Item, type WorldId } from "@/lib/content";
 import type { Journey, State } from "@/journey/journey";
-import { LENGTH, worldSpan } from "@/journey/timeline";
+import { LENGTH, smooth, worldSpan } from "@/journey/timeline";
 import { sound } from "@/journey/sound";
 import { Book, type BookHandle } from "./Book";
+import { Card } from "./Card";
 import Loader from "./Loader";
 import { Calm, Halo, Mark, Note } from "./marks";
 
@@ -33,10 +34,11 @@ export default function Site() {
   const title = useRef<HTMLDivElement>(null);
   const camp = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLElement>(null);
-  const card = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const start = useRef<WorldId | null>(null); // picked at the ring before the journey was there
   const [s, setS] = useState<State>(first);
+  const [held, setHeld] = useState<Item | null>(null); // the card on screen, which outlives being open by the time it takes to go back
+  const [dress, setDress] = useState<WorldId>("west"); // the world the top bar is dressed for: it follows once its words have faded
   const [loud, setLoud] = useState(false);
   const [calm, setCalm] = useState(false);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- kept in the browser, so it is only known here
@@ -49,6 +51,22 @@ export default function Site() {
   const [ring, setRing] = useState<"first" | "back" | null>("first"); // on screen, and how it came
   const [menu, setMenu] = useState(true); // the world is still behind it
   const up = useRef<() => void>(undefined);
+  const bar = useRef<HTMLElement>(null);
+
+  // The first time the top bar wears a world's lettering the browser stops for up to half a second to draw it, right as
+  // that world opens. So it tries them all on now, unseen, before the ring is up.
+  useEffect(() => {
+    const tries = (["city", "armoury", "nest"] as const).map((w) => {
+      const c = bar.current!.cloneNode(true) as HTMLElement;
+      c.dataset.world = w; c.inert = true; c.ariaHidden = "true"; c.style.cssText = "opacity:.004;z-index:60;pointer-events:none";
+      bar.current!.after(c);
+      return c;
+    });
+    const off = () => tries.forEach((c) => c.remove());
+    let t = 0;
+    document.fonts.ready.then(() => { t = window.setTimeout(off, 400); });
+    return () => { clearTimeout(t); off(); };
+  }, []);
 
   useEffect(() => {
     let dead = false, last = performance.now();
@@ -66,8 +84,9 @@ export default function Site() {
           book.current?.frame(f.book, dt, f.mouse);
           line.current?.style.setProperty("--along", `${along(f.p)}`);
           if (title.current) { title.current.style.opacity = `${f.title}`; title.current.style.transform = `translate3d(${f.mouse[0] * -9}px, ${f.mouse[1] * -6 - (1 - f.title) * 40}px, 0)`; title.current.style.visibility = f.title < 0.02 ? "hidden" : "visible"; }
-          if (camp.current) { camp.current.style.opacity = `${f.camp}`; camp.current.style.visibility = f.camp < 0.02 ? "hidden" : "visible"; camp.current.style.transform = `translate3d(${f.mouse[0] * -7}px, ${f.mouse[1] * -4 + (1 - f.camp) * 30}px, 0)`; }
+          if (camp.current) { camp.current.style.visibility = f.camp < 0.02 ? "hidden" : "visible"; camp.current.style.transform = `translate3d(${f.mouse[0] * -7}px, ${f.mouse[1] * -4 + (1 - f.camp) * 30}px, 0)`; [...camp.current.children].forEach((el, i) => { (el as HTMLElement).style.opacity = `${smooth(f.camp * 1.7 - i * 0.35)}`; }); }
           if (foot.current) { foot.current.style.opacity = `${f.camp}`; foot.current.style.visibility = f.camp < 0.02 ? "hidden" : "visible"; }
+          if (spots.current) spots.current.style.opacity = `${f.veil}`;
           for (const el of (spots.current?.children ?? []) as Iterable<HTMLElement>) {
             const at = f.spots.find((q) => q.id === el.dataset.id);
             el.hidden = !at;
@@ -87,6 +106,7 @@ export default function Site() {
   }, []);
 
   useEffect(() => { document.documentElement.dataset.world = s.world; }, [s.world]);
+  useEffect(() => { const t = setTimeout(() => setDress(s.world), 180); return () => clearTimeout(t); }, [s.world]);
   useEffect(() => { sound().mix(menu ? "ring" : s.world); }, [menu, s.world]);
   useEffect(() => {
     const snd = sound(), hear = (snd.heard = () => setLoud(snd.live));
@@ -104,7 +124,6 @@ export default function Site() {
   }, []);
   useEffect(() => {
     if (!s.open) return;
-    card.current?.focus({ preventScroll: true });
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     const away = (e: PointerEvent) => { if (!(e.target as Element).closest(".card, .spot, .rack")) close(); };
     addEventListener("keydown", key);
@@ -151,20 +170,22 @@ export default function Site() {
   const enter = (w: WorldId) => { sound().press(); sound().rush(); if (s.open) journey.current?.close(); journey.current?.enter(w); };
   const touch = (id: string, el: HTMLElement) => { sound().press(); opener.current = el; journey.current?.touch(id); };
   const turn = useCallback(() => sound().page(), []);
-  const open = items.find((p) => p.id === s.open), here = items.filter((p) => p.world === s.world), pictures = s.phone && s.world === "armoury";
+  const open = items.find((p) => p.id === s.open), shown = open ?? held, here = items.filter((p) => p.world === s.world), pictures = s.phone && s.world === "armoury";
+
+  if (open && open !== held) setHeld(open);
 
   return (
     <>
       <canvas ref={canvas} className="stage" aria-hidden="true" />
       {broken && <div className="plain-note"><h1>{me.name}</h1><p>{me.line}</p><Link href="/work">View my work</Link></div>}
 
-      <header className="nav">
+      <header className="nav" ref={bar} data-world={dress} data-melt={dress !== s.world || undefined}>
         <div className="brand">
           <button type="button" className="to-ring" onClick={back} aria-label="Back to the ring" title="Back to the ring"><Halo /></button>
           <button type="button" className="home" onClick={() => enter("west")} aria-label={`${me.name}, back to the start`}>{me.name.split(" ")[0]} <span>{me.name.split(" ")[1]}</span></button>
         </div>
         <nav aria-label="Worlds">
-          <div className="line" ref={line} aria-hidden="true"><i /><b><Mark world={s.world} /></b></div>
+          <div className="line" ref={line} aria-hidden="true"><i /><b><Mark world={dress} /></b></div>
           <ul>
             {worlds.map((w) => (
               <li key={w.id}><button type="button" onClick={() => enter(w.id)} aria-current={s.world === w.id ? "true" : undefined}>{w.name}<small>{w.holds}</small></button></li>
@@ -211,22 +232,7 @@ export default function Site() {
           </div>
         )}
 
-        {open && (
-          <div className="card" key={open.id} data-world={open.world} data-side={["c1", "c3", "n1", "n3", "a4", "a5", "a6"].includes(open.id) ? "left" : "right"} role="dialog" aria-label={open.name} tabIndex={-1} ref={card}>
-            <div className="seal">
-              {open.world === "armoury"
-                // eslint-disable-next-line @next/next/no-img-element -- a small, already sized picture
-                ? <img src={`/plates/${open.id}.webp`} alt="" width={240} height={240} />
-                : <Mark world={open.world} />}
-            </div>
-            <p className="kind">{open.object}</p>
-            <h2>{open.name}</h2>
-            <p className="what">{open.line}</p>
-            <dl>{open.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-            {open.href && <a className="go" href={open.href}>See it on GitHub</a>}
-            <button type="button" className="shut" onClick={() => { sound().press(); close(); }} aria-label="Close"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>
-          </div>
-        )}
+        {shown && <Card key={shown.id} item={shown} closing={!open} onClose={() => { sound().press(); close(); }} onGone={() => setHeld(null)} />}
 
         <section className="camp" ref={camp} aria-labelledby="camp-title" style={{ visibility: "hidden" }}>
           <h2 id="camp-title">Thank you for riding along</h2>

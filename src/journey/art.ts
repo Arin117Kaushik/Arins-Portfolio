@@ -168,7 +168,14 @@ export function door(left: boolean) {
   return c;
 }
 
-/** A soft round flame or lamp, used for the match cut between two worlds. */
+/** What is left on a screen that has died: one square of light. */
+export function pixel() {
+  const [c, x] = board(64, 64);
+  x.fillStyle = "#fff"; x.fillRect(24, 24, 16, 16);
+  return c;
+}
+
+/** A soft round flame or lamp: the light that goes from world to world. */
 export function glow(inner: string, outer: string) {
   const [c, x] = board(256, 256);
   const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);

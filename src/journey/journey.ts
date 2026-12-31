@@ -1,9 +1,9 @@
 import { items, me, projects, type WorldId } from "@/lib/content";
-import { billboard, door, glow, lettering, type Fonts } from "./art";
+import { billboard, door, glow, lettering, pixel, type Fonts } from "./art";
 import films from "./films.json";
 import { FPS, Player, type Film } from "./player";
 import { Stage, type Picture, type Quad, type SceneLook, type View } from "./stage";
-import { LENGTH, SEC, clamp01, entrance, lerp, nearestStop, nextStop, pace, seconds, settled, smooth, spans, stop, stopAt, through, worldAt } from "./timeline";
+import { LENGTH, SEC, clamp01, entrance, lerp, nearestStop, nextStop, onQuad, pace, seconds, settled, smooth, spans, stop, stopAt, through, worldAt } from "./timeline";
 
 type Clip = "west" | "city" | "glitch" | "armoury" | "nest" | "room";
 const ORDER: Clip[] = ["west", "city", "glitch", "armoury", "nest"];
@@ -13,7 +13,7 @@ const FILMS = films as Record<Clip, Film & { pw: number }>;
 
 export type Spot = { id: string; x: number; y: number; w: number; h: number };
 export type State = { ready: boolean; progress: number; world: WorldId; stop: string | null; open: string | null; beside: string | null; waiting: boolean; phone: boolean };
-export type Frame = { p: number; speed: number; spots: Spot[]; book: number; mouse: [number, number]; camp: number; title: number };
+export type Frame = { p: number; speed: number; spots: Spot[]; book: number; mouse: [number, number]; camp: number; title: number; veil: number };
 
 // Where he stands in the armoury recording, in seconds: the room, then beside each weapon.
 const ROOM: [number, number] = [0.05, 1.1];
@@ -28,13 +28,20 @@ const CAM = [[-68, -224], [398, -164], [164, -83], [0, 0], [-166, -47], [-326, -
 const CAM_BACK = [CAM[0], [432, -161], [284, -87], [92, 13], [-176, -43], [-393, -154], [-561, -240]];
 const WEAPONS = [[339, 587], [501, 478], [674, 428], [1043, 483], [1223, 545], [1369, 654]];
 const FLAME: [number, number] = [1608, 86]; // the green brazier, from the room
+const WEST_SUN: [number, number] = [800, 250]; // over the barn, where the street ends
 const KNIGHT: [number, number] = [768, 590]; // the light he stands in when Hallownest opens
 
-type Board = { id: string; quad: Quad; phone: Quad; vp: [number, number] };
+/** `sun` is where the travelling light sits on the board's own drawing, `tint` the colour it takes there. */
+type Board = { id: string; quad: Quad; phone: Quad; vp: [number, number]; sun: [number, number]; tint: RGB };
+type RGB = [number, number, number];
+/** The one light that goes through every world. In screen pixels; `square` is 1 where it is the last pixel of the crash. */
+type Lamp = { x: number; y: number; r: number; power: number; tint: RGB; square: number };
+const SUN: RGB = [1, 0.8, 0.48], RED: RGB = [1, 0.2, 0.15], GREEN: RGB = [0.5, 1, 0.25], PALE: RGB = [0.72, 0.86, 1], FIRE: RGB = [1, 0.55, 0.2];
+const blend = (a: RGB, b: RGB, t: number) => a.map((v, i) => lerp(v, b[i], t)) as RGB;
 const BOARDS: Board[] = [
-  { id: "c1", vp: [755, 414], quad: [902, 162, 1432, 83, 1432, 437, 902, 392], phone: [593, 139, 917, 103, 917, 325, 593, 308] },
-  { id: "c2", vp: [755, 414], quad: [78, 108, 579, 177, 579, 419, 78, 464], phone: [579, 106, 911, 139, 911, 338, 579, 364] },
-  { id: "c3", vp: [755, 414], quad: [902, 162, 1432, 83, 1432, 437, 902, 392], phone: [593, 139, 917, 103, 917, 325, 593, 308] },
+  { id: "c1", sun: [0.766, 0.28], tint: [1, 0.4, 0.26], vp: [755, 414], quad: [902, 162, 1432, 83, 1432, 437, 902, 392], phone: [593, 139, 917, 103, 917, 325, 593, 308] },
+  { id: "c2", sun: [0.5, 0.344], tint: [0.36, 0.9, 1], vp: [755, 414], quad: [78, 108, 579, 177, 579, 419, 78, 464], phone: [579, 106, 911, 139, 911, 338, 579, 364] },
+  { id: "c3", sun: [0.857, 0.65], tint: [1, 0.8, 0.28], vp: [755, 414], quad: [902, 162, 1432, 83, 1432, 437, 902, 392], phone: [593, 139, 917, 103, 917, 325, 593, 308] },
 ];
 // Hallownest's objects: where each stands when we stop beside it, and its size.
 const THINGS: { id: string; sec: number; x: number; y: number; rx: number; ry: number }[] = [
@@ -58,10 +65,14 @@ export class Journey {
   seen = false;
   /** Set by hand to hold the journey at a position, to look at a moment between two stops. */
   hold: number | null = null;
-  frame: Frame = { p: 0, speed: 0, spots: [], book: 0, mouse: [0, 0], camp: 0, title: 1 };
+  frame: Frame = { p: 0, speed: 0, spots: [], book: 0, mouse: [0, 0], camp: 0, title: 1, veil: 1 };
   private v = 0; // screens a second
   private goal: { at: number; then?: () => void } | null = null;
+  private going = 0; // seconds since we set off
+  private landed = 1; // seconds since the last jump ended
   private cut: { to: number; t: number; done: boolean; then?: () => void } | null = null;
+  private lamp: Lamp & { vx: number; vy: number; loose: number } | null = null; // `loose` is 1 while it flies free, 0 when it belongs to the scene
+  private at: Record<string, [number, number]> = {}; // where the scenes last had the things the light goes to
   private players: Partial<Record<Clip, Player>> = {};
   private stills: Partial<Record<Clip, WebGLTexture>> = {};
   private asked = new Set<Clip>();
@@ -198,7 +209,7 @@ export class Journey {
 
   private sync() { this.put = this.p; scrollTo({ top: this.p * innerHeight, behavior: "instant" }); }
 
-  /** Travel to a place: along the road when it is next door, through a cut to black when it is far. */
+  /** Travel to a place: along the road when it is next door, with the light when it is far. */
   goTo(at: number, then?: () => void) {
     if (!this.state.ready) return;
     const d = Math.abs(at - this.p);
@@ -212,6 +223,7 @@ export class Journey {
     if (this.state.ready) return;
     this.leaveRoom(true);
     this.p = w === "west" ? 0 : entrance(w);
+    this.lamp = null;
     this.sync();
     this.set({ world: w, progress: w === this.state.world ? 0.9 : 0 });
   }
@@ -220,7 +232,6 @@ export class Journey {
     this.free = false;
     this.goal = this.cut = null;
     this.v = 0;
-    this.canvas.style.opacity = "";
     this.set({ ready: false, open: null, waiting: false });
   }
   home() { this.goTo(0); }
@@ -283,6 +294,7 @@ export class Journey {
     projects.forEach((p, i) => T(p.id, billboard(p, i, city, text)));
     T("doorL", door(true));
     T("doorR", door(false));
+    T("pixel", pixel());
     T("flame", glow("rgba(255,255,255,.95)", "rgba(255,255,255,.34)"));
   }
   private size() { this.stage.resize(innerWidth, innerHeight, this.phone ? 2.2e6 : 3.7e6); }
@@ -306,11 +318,12 @@ export class Journey {
     this.push = Math.max(0, this.push - dt * 1.1);
 
     if (this.hold !== null) { this.p = this.hold; this.v = 0; this.goal = null; this.cut = null; }
-    else if (this.cut) this.black(this.cut, dt);
+    else if (this.cut) this.fly(this.cut, dt);
     else if (this.goal) this.travel(this.goal, dt);
     else if (!stopAt(this.p)) this.goal = { at: nearestStop(this.p).at };
 
     const world = worldAt(this.p), here = this.goal || this.cut ? null : stopAt(this.p);
+    this.landed = this.cut ? 0 : this.landed + dt;
     this.set({ world, stop: here?.id ?? null, beside: world === "armoury" && this.room.at >= 0 ? `a${this.room.at + 1}` : null });
     if (this.state.open && !here && !this.cut) this.set({ open: null });
 
@@ -324,11 +337,13 @@ export class Journey {
     const at = this.clipAt(this.p), next = BESIDE[at], done = (c: Clip) => (this.kind === "still" && (c === "glitch" || !!this.stills[c])) || this.players[c]?.loaded === 1 || this.players[c]?.failed;
     this.need(at);
     if (done(at)) for (const c of next) { this.need(c); if (!done(c)) break; }
-    for (const c of ORDER) if (c !== at && !next.includes(c) && this.players[c]?.ready) this.players[c]!.free();
+    // closing a decoder or starting one costs the picture a beat: not while the light flies, nor as a world opens around it
+    const calmly = this.landed > 0.6;
+    if (calmly || this.phone) for (const c of ORDER) if (c !== at && !next.includes(c) && this.players[c]?.ready) this.players[c]!.free();
     if (this.players.room?.ready && (!["city", "armoury"].includes(at) || this.room.at >= 0)) this.players.room.free();
     // they already hold the frame we would arrive on. Not in the city: starting a decoder costs the picture a beat, and
     // the walk never stands still, so there it waits for the crash to cover it (see `there`)
-    if (here && this.state.ready && world !== "city" && done(at)) for (const c of world === "camp" ? [at, ...next] : next) {
+    if (here && calmly && this.state.ready && world !== "city" && done(at)) for (const c of world === "camp" ? [at, ...next] : next) {
       const pl = this.players[c];
       if (!pl || pl.ready || pl.failed) continue;
       pl.seek(this.arrival(c, ORDER.indexOf(c) > ORDER.indexOf(at)), 1);
@@ -352,9 +367,11 @@ export class Journey {
   private travel(g: { at: number; then?: () => void }, dt: number) {
     const d = g.at - this.p, dir = Math.sign(d), far = Math.abs(d), wait = this.v === 0 && !this.there(g.at);
     this.set({ waiting: wait });
-    if (wait) return; // better to stay a moment than to walk into an empty scene
+    if (wait) { this.going = 0; return; } // better to stay a moment than to walk into an empty scene
     const cruise = pace(this.p, dir) * (dir < 0 ? 1.25 : 1) * (1 + 0.6 * smooth(this.push - 0.35)), grip = cruise / 0.28;
-    const most = Math.min(cruise, Math.sqrt(2 * grip * far) + cruise * 0.04);
+    // leans into the walk and settles out of it: the pull itself comes and goes gently, so nothing jerks at either end
+    const x = Math.min(1, far / (cruise * 0.36)), most = cruise * Math.min(smooth(this.going / 0.55) + 0.02, x ** 0.6 * (1.6 - 0.6 * x) + 0.03);
+    this.going += dt;
     this.v += Math.max(-grip * dt * 1.6, Math.min(grip * dt, dir * most - this.v));
     if (Math.abs(this.v) > most) this.v = Math.sign(this.v) * most;
     const step = this.v * dt;
@@ -362,6 +379,7 @@ export class Journey {
       this.p = g.at;
       this.v = 0;
       this.goal = null;
+      this.going = 0;
       this.wheel.locked = performance.now() + 700;
       this.sync();
       g.then?.();
@@ -382,12 +400,13 @@ export class Journey {
     const sec = onward ? { west: 0, city: 0, glitch: 0, armoury: 0, nest: 0.05, room: 0 }[c] : { west: seconds("west", lerp(...spans.doors, 0.46)), city: 0, glitch: 4, armoury: 0, nest: SEC.n4, room: 0 }[c];
     return Math.min(FILMS[c].frames - 1, Math.floor(sec * FPS));
   }
-  private black(c: NonNullable<Journey["cut"]>, dt: number) {
+  /** The world closes around the light, the light carries on, and the next world opens around it. */
+  private fly(c: NonNullable<Journey["cut"]>, dt: number) {
     const clip = this.clipAt(c.to), ready = this.there(c.to);
-    if (c.t < 0.5 || ready) c.t += dt / 0.7;
+    if (c.t < 0.5 || ready) c.t += dt / (this.calm ? 0.8 : 1.15);
     if (c.t >= 0.5 && !c.done) {
       c.t = 0.5;
-      // wait in the dark for the first frame of the place we are going to
+      // the light waits in the dark for the first frame of the place we are going to
       this.p = c.to;
       this.v = 0;
       this.goal = null;
@@ -396,9 +415,84 @@ export class Journey {
       if (ready) c.done = true;
     }
     this.set({ waiting: c.t >= 0.5 && !ready });
-    const dark = 1 - smooth(Math.abs(c.t - 0.5) / 0.42);
-    this.canvas.style.opacity = c.t >= 1 ? "" : `${1 - dark}`;
     if (c.t >= 1) { this.cut = null; c.then?.(); }
+  }
+
+  /** How much of the page's own things (the book, the names, the camp) is there during a jump. */
+  private get veil() { const t = this.cut?.t; return t === undefined ? 1 : t < 0.5 ? 1 - smooth(t / 0.36) : smooth((t - 0.6) / 0.4); }
+
+  /** Where the light belongs at this moment of the journey. All of it follows the position, so going back plays it backwards. */
+  private belongs(): Lamp {
+    const { p, stage: { w: W, h: H, time } } = this, { doors, glitch, flame, night } = spans, d = through(p, doors), g = through(p, glitch), f = through(p, flame), n = through(p, night);
+    const make = ([x, y]: [number, number], r: number, power: number, tint: RGB, square = 0): Lamp => ({ x, y, r: H * r, power, tint, square });
+    const mid: [number, number] = [W / 2, H * 0.5], mix = (a: [number, number], b: [number, number], t: number): [number, number] => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+    if (n > 0) { // it leaves the knight, falls past the ground and the stars, and lights the fire
+      const from = this.at.knight ?? mid, fire = this.at.fire ?? mid, t = clamp01((n - 0.06) / 0.72), y = lerp(from[1] - H * 0.16 * smooth(n / 0.2), fire[1], t * t);
+      const land = smooth((n - 0.74) / 0.08);
+      return make([lerp(from[0], fire[0], smooth(t)), y], 0.075 + 0.2 * land, smooth(n / 0.12) * (1 - smooth((n - 0.8) / 0.16)), blend(PALE, FIRE, smooth((n - 0.3) / 0.45)));
+    }
+    if (f > 0) { // the armoury's green flame cools, drifts and becomes the light the knight stands in
+      const from = this.at.flame ?? [W, 0], to = this.at.knight ?? [W * 0.5, H * 0.6], t = smooth((f - 0.28) / 0.36), arc = Math.sin(t * Math.PI), [x, y] = mix([Math.max(0, Math.min(from[0], W * 1.02)), Math.max(from[1], 0)], to, t);
+      return make([x, y - arc * H * 0.1], (0.1 + 0.05 * arc) * (1 + 0.04 * Math.sin(time * 13)), smooth((f - 0.16) / 0.14) * (1 - smooth((f - 0.74) / 0.24)), blend(GREEN, PALE, t));
+    }
+    if (g > 0) { // the crash takes everything but one pixel, and the pixel lights the armoury's brazier
+      const last = this.at.c3 ?? mid, t = smooth((g - 0.7) / 0.24), square = smooth((g - 0.08) / 0.08) * (1 - smooth((g - 0.68) / 0.08)), from = this.at.flame ?? [W, 0];
+      const [x, y] = mix(mix(last, [mid[0], H * 0.7], smooth(g / 0.16)), [Math.min(from[0], W * 1.02), Math.max(from[1], 0)], t);
+      return make([x, y - Math.sin(t * Math.PI) * H * 0.08], lerp(0.1, 0.045, square) + 0.12 * smooth((g - 0.88) / 0.08), lerp(0.4, 1, smooth(g / 0.08)) * (1 - smooth((g - 0.9) / 0.1)), t > 0 ? blend(RED, GREEN, t) : blend(BOARDS[2].tint, RED, smooth(g / 0.1)), square);
+    }
+    if (d >= 0.5) { // through the doors and off down the street, to come back as the sun on the first billboard
+      const far = this.at.far ?? mid;
+      if (d < 1) return make(mix(mid, far, smooth((d - 0.5) / 0.34)), lerp(0.13, 0.03, smooth((d - 0.5) / 0.4)), 1 - smooth((d - 0.66) / 0.24), blend(SUN, BOARDS[0].tint, smooth((d - 0.55) / 0.3)));
+      const i = Math.max(0, Math.min(2, Math.floor((p - stop("c1").at) / 0.8 + 1e-6))), x = (p - stop(BOARDS[i].id).at) / 0.8, here = this.at[BOARDS[i].id] ?? far, rest = 0.34 + 0.05 * Math.sin(time * 1.7);
+      if (x <= 0) return make(here, lerp(0.02, 0.13, 1 / (1 - x * 5.5)), lerp(rest, 0.95, smooth(-x / 0.12)) * smooth((x + 1) / 0.35), BOARDS[0].tint);
+      const next = Math.min(2, i + 1), t = smooth((x - 0.06) / 0.5), to = this.at[BOARDS[next].id] ?? far, up = Math.sin(t * Math.PI);
+      return make(mix(here, to, t), lerp(0.13, 0.055, up), lerp(rest, 0.95, smooth(x / 0.1) * (1 - smooth((x - 0.88) / 0.12))), blend(BOARDS[i].tint, BOARDS[next].tint, t));
+    }
+    // the sun over the street. It sinks into the gap between the doors as they close
+    const sun = this.at.sun ?? mid, t = smooth(d / 0.4);
+    return make(mix(sun, mid, t), lerp(0.24, 0.13, t), lerp(0.16, 1, smooth(d / 0.16)) * smooth((this.born - 0.3) / 1.4), SUN);
+  }
+
+  /** Moves the light: with the scene when it belongs to one, with a weight of its own when it flies between worlds. */
+  private carry(dt: number) {
+    const { w: W, h: H } = this.stage, to = this.belongs(), c = this.cut;
+    if (c) {
+      const lone = smooth(c.t / 0.16) * (1 - smooth((c.t - 0.72) / 0.28));
+      if (c.t <= 0.5) { to.x = W / 2; to.y = H * 0.48; }
+      to.r = lerp(to.r, H * (0.1 + 0.012 * Math.sin(this.stage.time * 5)), lone);
+      to.power = this.calm ? 0 : lerp(to.power, 1, lone);
+    }
+    if (!this.lamp) { this.lamp = { ...to, vx: 0, vy: 0, loose: 0 }; return; }
+    const l = this.lamp;
+    l.loose = c ? 1 : Math.max(0, l.loose - dt / 0.5);
+    // a spring without a bounce, the stiffer the more the light belongs to the scene
+    const time = 0.15 * l.loose, follow = l.loose ? 1 - Math.exp(-dt * lerp(40, 9, l.loose)) : 1, x0 = l.x, y0 = l.y;
+    if (time > 0.004) {
+      const k = 2 / time, e = Math.exp(-k * dt), ax = l.x - to.x, ay = l.y - to.y, bx = l.vx + k * ax, by = l.vy + k * ay;
+      l.x = to.x + (ax + bx * dt) * e; l.y = to.y + (ay + by * dt) * e;
+      l.vx = (l.vx - k * bx * dt) * e; l.vy = (l.vy - k * by * dt) * e;
+    } else { l.x = to.x; l.y = to.y; l.vx = lerp(l.vx, (l.x - x0) / dt, 0.4); l.vy = lerp(l.vy, (l.y - y0) / dt, 0.4); }
+    l.r = lerp(l.r, to.r, follow); l.power = lerp(l.power, to.power, follow); l.square = lerp(l.square, to.square, follow); l.tint = blend(l.tint, to.tint, follow);
+  }
+
+  /** A core and a wide soft halo, drawn out along the way it is going. In a scene's own pixels, so it can stand behind things. */
+  private shine(v: View = { x: this.stage.w / 2, y: this.stage.h / 2, k: 1 }, pic: Picture | null = null, share = 1, behind?: "sky") {
+    const l = this.lamp, st = this.stage;
+    if (!l || l.power * share < 0.004) return;
+    const x = (l.x - st.w / 2) / v.k + v.x, y = (l.y - st.h / 2) / v.k + v.y, r = l.r / v.k, speed = Math.hypot(l.vx, l.vy) / st.h, long = 1 + Math.min(1.5, speed * 0.55), a = Math.atan2(l.vy, l.vx), c = Math.cos(a), s = Math.sin(a);
+    const turned = (rx: number, ry: number): Quad => [[-rx, -ry], [rx, -ry], [rx, ry], [-rx, ry]].flatMap(([i, j]) => [x + i * c - j * s, y + i * s + j * c]) as Quad;
+    const alpha = l.power * share;
+    st.drawSprite(this.art.flame, turned(r * long, r / Math.sqrt(long)), v, { mode: "light", alpha: alpha * (1 - l.square), tint: l.tint, behind }, pic);
+    st.drawSprite(this.art.flame, box(x - r * 5.5, y - r * 5.5, r * 11, r * 11), v, { mode: "light", alpha: alpha * 0.34 * (1 - 0.6 * l.square), tint: l.tint, behind }, pic);
+    if (l.square > 0.01) st.drawSprite(this.art.pixel, box(x - r, y - r, r * 2, r * 2), v, { mode: "light", alpha: alpha * l.square, tint: [1, 0.36, 0.28] });
+  }
+
+  /** The dark that closes and opens around it. */
+  private dark(c: NonNullable<Journey["cut"]>) {
+    const st = this.stage, l = this.lamp!, all = Math.hypot(st.w, st.h) * 1.25;
+    if (this.calm) return st.drawNight(0, 0, 0, 1 - smooth(Math.abs(c.t - 0.5) / 0.42));
+    const open = c.t < 0.5 ? (1 - smooth(c.t / 0.44)) ** 1.6 : smooth((c.t - 0.54) / 0.46) ** 1.6;
+    st.drawNight(l.x, l.y, all * open);
   }
 
   // ---------------------------------------------------------------- the armoury lives on its own clock
@@ -528,18 +622,29 @@ export class Journey {
     fr.speed = Math.abs(this.v);
     fr.spots = [];
     fr.mouse = st.mouse;
+    fr.veil = this.veil;
     fr.camp = smooth((p - night[1] + 0.25) / 0.25);
-    fr.title = 1 - smooth(p / 0.3);
-    fr.book = Math.min(smooth((p - stop("book").at + 0.34) / 0.34), 1 - smooth((p - doors[0]) / 0.2));
+    fr.title = (1 - smooth(p / 0.3)) * this.veil;
+    fr.camp *= this.veil;
+    fr.book = this.veil * Math.min(smooth((p - stop("book").at + 0.34) / 0.34), 1 - smooth((p - doors[0]) / 0.2));
+    this.carry(dt);
     st.clear();
     const d = through(p, doors), g = through(p, glitch), f = through(p, flame), n = through(p, night);
     if (d < 0.46) this.west(d, dt);
     if (d >= 0.44 && g < 0.5) this.city(d, g, dt);
+    const under = d < 1 && !this.cut; // in the West and at the doors the light stands behind things
+    if (under && d >= 0.46) this.shine();
     if (d > 0 && d < 1) this.doors(d);
     if (g > 0.78 && f < 1) this.armoury(g, f, dt);
     if (g > 0 && g < 1) this.failure(g, dt);
     if (f > 0 && n < 1) this.nest(f, n, dt);
-    if (n > 0) { const q = smooth(n); st.drawFire(st.h * (1 - q) * 1.02 - (q >= 1 ? 40 : 0), st.h * 0.05 * (1 - q) + 1, smooth((q - 0.25) / 0.6)); }
+    if (n > 0) {
+      const q = smooth(n), top = st.h * (1 - q) * 1.02 - (q >= 1 ? 40 : 0), lit = this.calm || !this.cut || this.cut.t < 0.5 ? 1 : smooth((this.cut.t - 0.74) / 0.26);
+      this.at.fire = [st.w / 2 + (st.w > st.h ? 0.3 * st.h : 0) + st.mouse[0] * 0.03 * st.h, top + (0.745 + st.mouse[1] * 0.016) * st.h];
+      st.drawFire(top, st.h * 0.05 * (1 - q) + 1, smooth((n - 0.76) / 0.16) * lit); // the fire is out until the light reaches it
+    }
+    if (this.cut) this.dark(this.cut);
+    if (!under) this.shine();
   }
 
   private west(d: number, dt: number) {
@@ -547,10 +652,16 @@ export class Journey {
     if (!s) return;
     const near = settled(this.p, "book"), v = this.view("west", s.pic, s.f, 1 + 0.07 * (1 - outBack(opening)) * (this.calm ? 0 : 1) + 0.5 * smooth(d / 0.46) ** 2);
     st.drawScene(s.pic, v, { gain: Math.min(1 - 0.5 * near * (d ? 1 : 1), 1 - smooth((d - 0.12) / 0.3)) });
+    if (!this.cut) {
+      const low = smooth(d / 0.3); // high up it is behind the houses and the clouds are lit by it; low down it is in the street
+      this.shine(v, s.pic, 1 - low, "sky");
+      this.shine(v, s.pic, low);
+    }
+    this.at.sun = this.toScreen(v, ...WEST_SUN);
     const gone = smooth(this.p / 0.42);
     if (gone < 1) {
       const top = this.top(v) + this.low(v), q = this.phone ? box(v.x - 178, top + 118, 380, 206) : this.fit(box(346, Math.max(80, top + 80), 600, 292), v, 300);
-      st.drawSprite(this.art.name, q, v, { alpha: (1 - gone) * smooth((this.born - 0.1) / 0.5), tint: [0.98, 0.95, 0.93], parallax: this.calm ? 0 : -9, behind: this.kind === "still" ? undefined : "sky" }, s.pic);
+      st.drawSprite(this.art.name, q, v, { alpha: this.calm ? (1 - gone) * smooth((this.born - 0.1) / 0.5) : 1 - smooth((gone - 0.5) / 0.35), come: this.calm ? undefined : { how: "paint", show: (1 - gone) * smooth((this.born - 0.2) / 1.5) }, tint: [0.98, 0.95, 0.93], parallax: this.calm ? 0 : -9, behind: this.kind === "still" ? undefined : "sky" }, s.pic);
     }
   }
 
@@ -563,6 +674,9 @@ export class Journey {
       const hinge = W / 2 + side * lw, edge = hinge - side * reach, h1 = lh / 2, h2 = h1 * near, L = side < 0 ? hinge : edge, R = side < 0 ? edge : hinge, hl = side < 0 ? h1 : h2, hr = side < 0 ? h2 : h1;
       this.stage.drawSprite(side < 0 ? this.art.doorL : this.art.doorR, [L, H / 2 - hl, R, H / 2 - hr, R, H / 2 + hr, L, H / 2 + hl], id, { alpha, tint: cold });
     }
+    // shut, all that is left of the light is the line between them
+    const seam = this.cut || !this.lamp ? 0 : smooth((d - 0.3) / 0.13) * (1 - smooth((d - 0.5) / 0.08));
+    for (const [w, h, power] of [[0.012, 0.42, 1], [0.16, 0.5, 0.4]]) this.stage.drawSprite(this.art.flame, box(W / 2 - H * w, H * (0.5 - h), H * w * 2, H * h * 2), id, { mode: "light", alpha: seam * power, tint: SUN });
   }
 
   private city(d: number, g: number, dt: number) {
@@ -571,18 +685,20 @@ export class Journey {
     // the walk is a loop: its one cut is dressed as the interference that later takes over
     const T = FILMS.city.frames / FPS, seam = this.calm ? 0 : Math.max(0, 1 - Math.min(this.drive, T - this.drive) / 0.1) * 0.5, fail = smooth((g - 0.04) / 0.32);
     const v = this.view("city", s.pic, s.f, 1 + 0.4 * (1 - smooth((d - 0.44) / 0.56)) + 0.05 * fail);
-    const by = Math.max(0, (this.p - stop("drive").at) / 0.8), title = smooth((d - 0.72) / 0.28) * (1 - smooth((by - 0.32) / 0.3));
+    this.at.far = this.toScreen(v, 755, 414);
+    const by = Math.max(0, (this.p - stop("drive").at) / 0.8), on = smooth((d - 0.66) / 0.34), title = (this.calm ? on : smooth((d - 0.66) / 0.05)) * (1 - smooth((by - 0.32) / 0.3));
     const glare = smooth((this.drive - 11.4) / 1.2) * (1 - smooth((this.drive - 15.6) / 1.4)); // he looks into the sun; the sky is held down while the pale title stands in it
     st.drawScene(s.pic, v, { gain: (1 - 0.42 * glare * title) * smooth((d - 0.47) / 0.16) * (1 - 0.45 * smooth((g - 0.03) / 0.12)) * (1 - smooth((g - 0.3) / 0.13)), glitch: Math.max(seam, fail * (0.35 + 0.65 * Math.abs(Math.sin(st.time * 7)))), red: smooth((g - 0.03) / 0.12) });
     if (title > 0) {
       const top = Math.max(0, this.top(v)), q = this.phone ? box(v.x - 157, top + 118 + this.low(v), 315, 248) : this.fit(box(126, 146, 1258, 480), v);
-      st.drawSprite(this.art.city, about(q, [755, 464], 1 + by ** 2 * 1.3), v, { alpha: 0.97 * title, parallax: this.calm ? 0 : -12, tint: [1, 0.96, 0.9], behind: "light" }, s.pic);
+      st.drawSprite(this.art.city, about(q, [755, 464], 1 + by ** 2 * 1.3), v, { alpha: 0.97 * title, come: this.calm ? undefined : { how: "neon", show: (d - 0.68) / 0.32 }, parallax: this.calm ? 0 : -12, tint: [1, 0.96, 0.9], behind: "light" }, s.pic);
     }
     for (const b of BOARDS) {
       const x = (this.p - stop(b.id).at) / 0.8;
       if (x < -1 || x > 0.8) continue;
       const size = x < 0 ? 1 / (1 - x * 5.5) : 1 / (1 - x * 1.05), hot = this.hotFor[b.id], bob = this.calm ? 0 : Math.sin(st.time * 1.3) * 3;
       const q = about(this.fit(this.phone ? (b.phone.map((n, i) => (i % 2 ? n + this.low(v) : n + v.x - 755)) as Quad) : b.quad, v), b.vp, size).map((n, i) => (i % 2 ? n + bob : n)) as Quad;
+      this.at[b.id] = this.toScreen(v, ...onQuad(q, ...b.sun));
       const alpha = smooth((size - 0.18) / 0.2) * (1 - smooth((x - 0.25) / 0.3)) * (1 - smooth(g / 0.12));
       st.drawSprite(this.art[b.id], q, v, { alpha: alpha * lerp(0.96, 1, hot), parallax: this.calm ? 0 : -10 }, s.pic);
       st.drawSprite(this.art[b.id], q, v, { alpha: alpha * (0.12 + 0.55 * hot), mode: "light", scan: 1, parallax: this.calm ? 0 : -10 }, s.pic);
@@ -607,7 +723,7 @@ export class Journey {
     const v = this.view(clip, s.pic, s.f, 1 + 0.3 * dark, lean + 420 * dark, -420 * dark), from = this.fades[clip]?.from;
     if (s.pic.old && from !== undefined) s.pic.old.left += v.x - from; // the room stays where it was on screen while it fades
     look.at = v.x;
-    this.flameAt = this.toScreen(v, ...FLAME);
+    this.at.flame = this.toScreen(v, ...FLAME);
     let hot: SceneLook["hot"];
     const here = r.to < 0 && !f && g === 1;
     WEAPONS.forEach(([x, y], n) => {
@@ -616,13 +732,13 @@ export class Journey {
       if (here && cx > 40 && cx < 1610 && cy > 40 && cy < 890) this.spot(id, v, box(cx - rx, cy - ry, rx * 2, ry * 2));
     });
     st.drawScene(s.pic, v, { gain: wake * (1 - smooth((f - 0.26) / 0.18)), quiet: dark, light: { x: FLAME[0], y: FLAME[1], r: lerp(900, 130, dark), tint: [0.2, 0.5, 0.3] }, hot, glitch: g < 1 ? (1 - wake) * 0.9 : 0, red: g < 1 ? 1 - wake : 0 });
-    const title = idle ? wake * (1 - smooth(f / 0.12)) : 0;
+    const title = idle ? (this.calm ? wake : smooth((g - 0.84) / 0.03)) * (1 - smooth(f / 0.12)) : 0, come = this.calm ? undefined : { how: "gold" as const, show: clamp01((g - 0.86) / 0.14) };
     if (title > 0) {
-      if (this.phone) st.drawSprite(this.art.armoury, box((whole ? HOME : v.x) - 184, 596, 368, 83), v, { mode: "light", alpha: 0.95 * title, tint: [1, 0.8, 0.46] }, s.pic);
+      if (this.phone) st.drawSprite(this.art.armoury, box((whole ? HOME : v.x) - 184, 596, 368, 83), v, { mode: "light", alpha: 0.95 * title, come, tint: [1, 0.8, 0.46] }, s.pic);
       else { // laid into the empty floor, along the tiles
         const inlay: Quad = [848, 528, 1428, 800, 1285, 867, 705, 595];
-        st.drawSprite(this.art.armoury, inlay, v, { mode: "paint", alpha: 0.96 * title, tint: [2.1, 1.65, 0.95] }, s.pic);
-        st.drawSprite(this.art.armoury, inlay, v, { mode: "light", alpha: 0.34 * title, tint: [1, 0.7, 0.36] }, s.pic);
+        st.drawSprite(this.art.armoury, inlay, v, { mode: "paint", alpha: 0.96 * title, come, tint: [2.1, 1.65, 0.95] }, s.pic);
+        st.drawSprite(this.art.armoury, inlay, v, { mode: "light", alpha: 0.34 * title, come, tint: [1, 0.7, 0.36] }, s.pic);
       }
     }
   }
@@ -651,18 +767,9 @@ export class Journey {
         if (power > best) { best = power; hot = { x: cx, y: t.y, rx: t.rx * 1.35, ry: t.ry * 1.35, power, tint: t.id === "n1" ? [1, 0.42, 0.42] : [0.62, 0.8, 1] }; }
       }
       if (!entering || grow > 0) st.drawScene(s.pic, v, { hot, reveal: entering ? { kind: "glow", x: glowAt[0], y: glowAt[1], r: grow ** 1.7 * Math.hypot(st.w, st.h) * 1.3, soft: 0.45 } : undefined });
-      const title = smooth((f - 0.82) / 0.18) * (1 - smooth((this.p - stop("still").at) / 0.4));
-      if (title > 0) st.drawSprite(this.art.nest, this.phone ? box(v.x - 186, this.top(v) + 150 + this.low(v), 372, 69) : this.fit(box(224, 150, 1120, 208), v), v, { mode: "light", alpha: 0.8 * title, tint: [0.78, 0.88, 1], parallax: this.calm ? 0 : -9 }, s.pic);
+      this.at.knight = glowAt;
+      const come = (f - 0.78) / 0.22, title = smooth(this.calm ? come : come * 6) * (1 - smooth((this.p - stop("still").at) / 0.4));
+      if (title > 0) st.drawSprite(this.art.nest, this.phone ? box(v.x - 186, this.top(v) + 150 + this.low(v), 372, 69) : this.fit(box(224, 150, 1120, 208), v), v, { mode: "light", alpha: 0.8 * title, come: this.calm ? undefined : { how: "mist", show: clamp01(come) }, tint: [0.78, 0.88, 1], parallax: this.calm ? 0 : -9 }, s.pic);
     }
-    if (entering) this.ember(f, glowAt);
-  }
-
-  /** The match cut: the armoury's green flame cools, drifts and becomes the light the knight stands in. */
-  private flameAt: [number, number] | null = null;
-  private ember(q: number, to: [number, number]) {
-    const st = this.stage, [fx, fy] = this.flameAt ?? to, from = [Math.max(0, Math.min(fx, st.w * 1.02)), Math.max(fy, 0)];
-    const t = smooth((q - 0.28) / 0.36), x = lerp(from[0], to[0], t), y = lerp(from[1], to[1], t) - Math.sin(t * Math.PI) * st.h * 0.1;
-    const r = st.h * (0.1 + 0.05 * Math.sin(t * Math.PI)) * (1 + 0.04 * Math.sin(st.time * 13)), al = smooth((q - 0.16) / 0.14) * (1 - smooth((q - 0.74) / 0.24)), id: View = { x: st.w / 2, y: st.h / 2, k: 1 };
-    for (const [size, power] of [[1, 1], [5.5, 0.34]]) st.drawSprite(this.art.flame, box(x - r * size, y - r * size, r * size * 2, r * size * 2), id, { mode: "light", alpha: al * power, tint: [lerp(0.5, 0.72, t), lerp(1, 0.86, t), lerp(0.25, 1, t)] });
   }
 }

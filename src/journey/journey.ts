@@ -212,10 +212,13 @@ export class Journey {
   /** Travel to a place: along the road when it is next door, with the light when it is far. */
   goTo(at: number, then?: () => void) {
     if (!this.state.ready) return;
-    const d = Math.abs(at - this.p);
-    if (d < 0.002) { this.goal = null; then?.(); return; }
-    if (d < 1 && worldAt(at) === worldAt(this.p)) this.goal = { at, then };
-    else if (!this.cut) this.cut = { to: at, t: 0, done: false, then };
+    const d = Math.abs(at - this.p), c = this.cut;
+    if (!c || c.done) {
+      if (d < 0.002) { this.goal = null; then?.(); return; }
+      if (d < 1 && worldAt(at) === worldAt(this.p)) { this.goal = { at, then }; return; }
+    }
+    // a new choice in mid flight: the light turns to it from where it is, and a world that was opening closes again
+    this.cut = { to: at, t: !c ? 0 : c.done ? 1 - c.t : c.t, done: false, then };
   }
   enter(w: WorldId) { this.goTo(entrance(w)); }
   /** Chosen on the ring's menu: start there. */
@@ -367,7 +370,8 @@ export class Journey {
   private travel(g: { at: number; then?: () => void }, dt: number) {
     const d = g.at - this.p, dir = Math.sign(d), far = Math.abs(d), wait = this.v === 0 && !this.there(g.at);
     this.set({ waiting: wait });
-    if (wait) { this.going = 0; return; } // better to stay a moment than to walk into an empty scene
+    if (this.v === 0) this.going = 0; // however the last trip ended, this one starts softly
+    if (wait) return; // better to stay a moment than to walk into an empty scene
     const cruise = pace(this.p, dir) * (dir < 0 ? 1.25 : 1) * (1 + 0.6 * smooth(this.push - 0.35)), grip = cruise / 0.28;
     // leans into the walk and settles out of it: the pull itself comes and goes gently, so nothing jerks at either end
     const x = Math.min(1, far / (cruise * 0.36)), most = cruise * Math.min(smooth(this.going / 0.55) + 0.02, x ** 0.6 * (1.6 - 0.6 * x) + 0.03);
@@ -379,7 +383,6 @@ export class Journey {
       this.p = g.at;
       this.v = 0;
       this.goal = null;
-      this.going = 0;
       this.wheel.locked = performance.now() + 700;
       this.sync();
       g.then?.();

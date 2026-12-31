@@ -51,22 +51,6 @@ export default function Site() {
   const [ring, setRing] = useState<"first" | "back" | null>("first"); // on screen, and how it came
   const [menu, setMenu] = useState(true); // the world is still behind it
   const up = useRef<() => void>(undefined);
-  const bar = useRef<HTMLElement>(null);
-
-  // The first time the top bar wears a world's lettering the browser stops for up to half a second to draw it, right as
-  // that world opens. So it tries them all on now, unseen, before the ring is up.
-  useEffect(() => {
-    const tries = (["city", "armoury", "nest"] as const).map((w) => {
-      const c = bar.current!.cloneNode(true) as HTMLElement;
-      c.dataset.world = w; c.inert = true; c.ariaHidden = "true"; c.style.cssText = "opacity:.004;z-index:60;pointer-events:none";
-      bar.current!.after(c);
-      return c;
-    });
-    const off = () => tries.forEach((c) => c.remove());
-    let t = 0;
-    document.fonts.ready.then(() => { t = window.setTimeout(off, 400); });
-    return () => { clearTimeout(t); off(); };
-  }, []);
 
   useEffect(() => {
     let dead = false, last = performance.now();
@@ -179,7 +163,7 @@ export default function Site() {
       <canvas ref={canvas} className="stage" aria-hidden="true" />
       {broken && <div className="plain-note"><h1>{me.name}</h1><p>{me.line}</p><Link href="/work">View my work</Link></div>}
 
-      <header className="nav" ref={bar} data-world={dress} data-melt={dress !== s.world || undefined}>
+      <header className="nav" data-world={dress} data-melt={dress !== s.world || undefined}>
         <div className="brand">
           <button type="button" className="to-ring" onClick={back} aria-label="Back to the ring" title="Back to the ring"><Halo /></button>
           <button type="button" className="home" onClick={() => enter("west")} aria-label={`${me.name}, back to the start`}>{me.name.split(" ")[0]} <span>{me.name.split(" ")[1]}</span></button>

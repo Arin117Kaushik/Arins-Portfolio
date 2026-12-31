@@ -28,7 +28,7 @@ The ring starts first and the first world loads behind it: started together they
 
 One light carries the visitor through every crossing: the West's sun, the gap between the saloon doors, the red sun on the first billboard, the other boards in their colours, the last pixel of the crash, the armoury's brazier, the knight, the campfire. `belongs()` in `journey.ts` says where it is for each position, so going back plays it in reverse. A jump from the menu closes the world around the light, flies it over and opens the next one from it (`fly()`, `carry()`); if that world is still arriving, the light hovers. Calm motion gets plain fades.
 
-Cards grow out of the object that was pressed and go back into it (`src/components/Card.tsx`). Titles arrive in their world's own way (`come` in `stage.ts`: paint, neon, gold, mist). The top bar changes its lettering while its words are faded out, and tries every world's lettering on during loading, because drawing it for the first time stops the picture for up to half a second.
+Cards grow out of the object that was pressed and go back into it (`src/components/Card.tsx`). Titles arrive in their world's own way (`come` in `stage.ts`: paint, neon, gold, mist). The top bar changes its lettering while its words are faded out. Nothing in it may be blurred or slanted: the first time a browser draws that, the picture stops for up to half a second, right as a world opens.
 
 ## Sound
 

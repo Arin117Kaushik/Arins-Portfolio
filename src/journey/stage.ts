@@ -1,6 +1,7 @@
 // The one full-screen canvas. Everything is measured in the footage's own pixels: a view says which part of the
 // picture is on screen, sprites are placed by their four corners. The picture itself is never bent or blended.
 
+import { Camp, CAMP } from "./camp";
 import { quadToUnit, type Quad } from "./timeline";
 export type { Quad };
 
@@ -104,56 +105,6 @@ void main(){
   o = vec4(t.rgb*lit*uTint, t.a)*a;
 }`;
 
-const FIRE = `#version 300 es
-precision highp float; out vec4 o; uniform vec2 uRes, uMouse; uniform float uTime, uTop, uSoft, uWarm;
-float h1(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x*p.y); }
-float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(h1(i), h1(i + vec2(1,0)), f.x), mix(h1(i + vec2(0,1)), h1(i + vec2(1,1)), f.x), f.y); }
-float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a*n2(p); p = mat2(1.6, 1.2, -1.2, 1.6)*p; a *= .5; } return v; }
-float ridge(float x, float s, float a){ return (fbm(vec2(x*s, 3.7*s)) - .5)*a; }
-float pine(vec2 p, float s){ float c = floor(p.x*s), r = h1(vec2(c, s)), x = fract(p.x*s) - .5 - (r - .5)*.35, y = p.y*s/(.9 + r*1.5); if (y < 0.) return 1.; if (y > 1.) return 0.;
-  float tier = fract(y*7.), w = (1. - y)*.36*(.62 + .5*(1. - tier)); return smoothstep(.02, -.02, abs(x + (n2(p*s*22.) - .5)*.05) - w); }
-void main(){
-  vec2 f = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y); float a = smoothstep(uTop - uSoft, uTop + uSoft, f.y); if (a < .002) discard;
-  vec2 u = (f - vec2(uRes.x*.5, uTop + uRes.y*.5))/uRes.y; u.y = -u.y;                 // y up, height 1
-  float asp = uRes.x/uRes.y, fx = asp > 1. ? .30 : 0., fl = .93 + .07*n2(vec2(uTime*5., 1.)) + .05*sin(uTime*11.);
-  vec2 m = uMouse; vec3 c;
-  vec2 s = u + m*vec2(.004, -.004);
-  c = mix(vec3(.030,.046,.092), vec3(.004,.007,.020), smoothstep(-.12, .5, s.y));
-  c += vec3(.10,.055,.035)*exp(-pow((s.y + .10)*5.5, 2.));
-  float mw = fbm(vec2(s.x*1.4 + s.y*1.9, s.y*1.6 - s.x*.7)*2.2), band = exp(-pow((s.y*.82 - s.x*.52 - .22)*3.6, 2.)); c += vec3(.055,.062,.10)*band*smoothstep(.35, .8, mw);
-  for (int i = 0; i < 3; i++) { float g = 62. + float(i)*74.; vec2 q = s*g, id = floor(q); float r = h1(id + float(i)*17.); if (r > .952 - band*.05) { vec2 off = vec2(h1(id + 3.), h1(id + 7.))*.6 + .2; float dd = length(fract(q) - off);
-    float tw = .72 + .28*sin(uTime*(.6 + r*2.) + r*90.); c += mix(vec3(.75,.84,1.), vec3(1.,.87,.70), h1(id + 9.))*smoothstep(.16, .0, dd)*tw*(1.05 - float(i)*.25)*smoothstep(-.05, .22, s.y); } }
-  float hz = -.155; vec2 g = u + m*vec2(.009, -.006);
-  float far = hz + .115 + ridge(g.x + 4., 2.1, .22); c = mix(c, vec3(.018,.026,.050), smoothstep(-.0015, .0015, far - g.y));
-  vec2 mm = u + m*vec2(.018, -.010); float base2 = hz + .015 + ridge(mm.x + 9., 3.1, .05); float t2 = pine(vec2(mm.x + 7., mm.y - base2), 11.); c = mix(c, vec3(.0085,.012,.021), max(t2, step(mm.y, base2)));
-  vec2 nn = u + m*vec2(.034, -.018); float edge = smoothstep(.20, .95, abs(nn.x - fx*.2)/max(asp*.5, .4)), base3 = hz - .02 + edge*.03; float t3 = pine(vec2(nn.x*.8 + 3., (nn.y - base3)/(.35 + edge*1.5)), 4.6); 
-  vec2 F = vec2(fx, -.285) + m*vec2(.030, -.016); float df = length((u - F)*vec2(1., 1.5));
-  vec3 warm = vec3(1.,.47,.16); vec3 tree = vec3(.004,.006,.010) + warm*.05*fl*uWarm*exp(-abs(u.x - F.x)*2.6)*smoothstep(.35, -.1, u.y - hz)*n2(nn*vec2(90., 30.)); c = mix(c, tree, max(t3, step(nn.y, base3)));
-  if (u.y < hz - .02) {                                                                 // ground, lit from the fire
-    float z = .16/(hz + .06 - u.y); vec2 w = vec2((u.x - F.x)*z*5., z*7.); float gr = fbm(w*3.) , fine = n2(vec2(u.x*220., u.y*560.)*.6);
-    vec3 soil = mix(vec3(.17,.115,.075), vec3(.30,.215,.145), gr)*(.62 + .55*fine); float li = 1./(1. + pow(length((u - F + vec2(0., .035))*vec2(1., 2.7))*7.2, 2.2));
-    vec3 gc = soil*(warm*li*2.7*fl*uWarm + vec3(.030,.044,.080)); c = mix(c, gc, smoothstep(hz - .02, hz - .05, u.y));
-  }
-  // stones round the fire
-  for (int i = 0; i < 11; i++) { float t = float(i)/11.*6.2832, back = sin(t); vec2 sp = F + vec2(cos(t)*.108, back*.026 - .040); float r = .0165 + .006*h1(vec2(float(i), 2.)); vec2 q = (u - sp)/vec2(r*1.35, r); float e = length(q) + (n2(u*60. + float(i)*5.) - .5)*.28;
-    if (e < 1.) { vec2 to = normalize(F + vec2(0., .02) - sp); float li = max(dot(normalize(q + .001), to), 0.); vec3 st = vec3(.055,.048,.045)*(.5 + n2(u*170.)) + warm*(.05 + .75*li*li)*fl*uWarm*(back > 0. ? .8 : .42)*(.45 + .55*n2(u*110.)); c = mix(c, st, smoothstep(1., .90, e)); } }
-  // a fallen trunk to sit on
-  { vec2 A = F + vec2(-.335, -.105), B = F + vec2(-.150, -.072), b = u - A, d0 = B - A; float al = clamp(dot(b, d0)/dot(d0, d0), 0., 1.); vec2 n0 = b - d0*al; float R = .030, e = length(n0)/R; float sh = smoothstep(.075, .0, length((u - (A + B)*.5 + vec2(.01, .034))*vec2(.36, 1.6))); c *= 1. - sh*.6;
-    if (e < 1.) { float h0 = n0.y/R, bark = n2(vec2(al*34., h0*5.))*.6 + n2(vec2(al*120., h0*13.))*.4, li = (.12 + .88*al)*(.25 + .75*smoothstep(-.7, .8, h0 + al*.4)); vec3 lc = mix(vec3(.030,.020,.016), vec3(.155,.096,.062), bark)*(.16 + 0.) + vec3(.34,.20,.115)*warm*bark*li*2.3*fl*uWarm;
-      vec2 ce = (u - B)/vec2(R*.62, R); float r0 = length(ce); if (r0 < 1.) { float ring = .86 + .07*sin(r0*34. + n2(u*70.)*5.) - .30*smoothstep(.80, .95, r0) - .22*n2(u*130.); lc = vec3(.46,.33,.23)*(warm*.95 + .06)*ring*fl*uWarm + .012; } c = mix(c, lc, smoothstep(1., .92, e)); } }
-  // logs
-  for (int i = 0; i < 4; i++) { float an = (float(i) - 1.5)*.52, si = float(i) - 1.5; vec2 b = u - (F + vec2(-si*.028, -.032)); vec2 dir = normalize(vec2(si*.55, 1.)); float al = dot(b, dir), ac = b.x*dir.y - b.y*dir.x; float L = .088;
-    if (al > 0. && al < L && abs(ac) < .0098) { float bark = n2(vec2(ac*420., al*80. + float(i)*9.)); vec3 lc = mix(vec3(.035,.022,.016), vec3(.11,.065,.04), bark); float em = smoothstep(.62, .15, al/L)*smoothstep(.35, .8, n2(vec2(ac*300., al*160. - uTime*.25) + float(i))); lc += vec3(1.,.28,.05)*em*1.5*fl*uWarm + warm*.10*(1. - abs(ac)/.0098)*uWarm; c = mix(c, lc, smoothstep(.0098, .0082, abs(ac))); } }
-  // flame
-  vec2 q = (u - F - vec2(0., -.028))/vec2(.105, .245); if (abs(q.x) < 1.3 && q.y > -.12 && q.y < 1.4) {
-    float y = clamp(q.y, 0., 1.4), sway = (n2(vec2(y*1.6 - uTime*1.7, uTime*.45)) - .5)*.62*y + m.x*.05*y; float nz = fbm(vec2(q.x*2.2 + sway, y*2.0 - uTime*1.75)); float nz2 = fbm(vec2(q.x*5.1 - sway, y*3.6 - uTime*2.7) + 9.);
-    float w = .72*pow(max(1. - y*.84, 0.), .70)*smoothstep(-.14, .16, q.y) + .10*sin(q.x*9. + uTime*3.1)*y*(1. - y); float body = w - abs(q.x + sway) - (nz - .42)*(.30 + y*.82) - (nz2 - .5)*.26*y; float k = smoothstep(0., .34, body)*smoothstep(-.10, .02, q.y)*smoothstep(1.22, .82, q.y + (nz2 - .5)*.7);
-    vec3 fc = mix(vec3(.80,.13,.015), vec3(1.,.46,.07), smoothstep(.08, .52, k)); fc = mix(fc, vec3(1.,.83,.42), smoothstep(.52, .96, k*(1.12 - y*.55))); float al = smoothstep(.0, .38, k); c = mix(c, fc*1.12, al*uWarm); }
-  c += warm*(.20*exp(-df*7.5) + .055*exp(-df*2.3))*fl*uWarm;
-  vec2 v = f/uRes - .5; c *= 1. - dot(v, v)*.35; c += (h1(f + fract(uTime)*91.) - .5)/220.;
-  o = vec4(clamp(c, 0., 1.)*a, a);
-}`;
-
 type Prog = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
 
 export class Stage {
@@ -164,7 +115,8 @@ export class Stage {
   mouse: [number, number] = [0, 0];
   private scene: Prog;
   private sprite: Prog;
-  private fire: Prog;
+  private night: Prog;
+  readonly camp: Camp;
   private blank: WebGLTexture;
 
   constructor(readonly canvas: HTMLCanvasElement) {
@@ -173,7 +125,8 @@ export class Stage {
     this.gl = gl;
     this.scene = this.build(SCENE);
     this.sprite = this.build(SPRITE);
-    this.fire = this.build(FIRE);
+    this.night = this.build(CAMP);
+    this.camp = new Camp(gl, (src) => this.texture(src));
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
@@ -206,10 +159,10 @@ export class Stage {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getAttachedShaders(p)?.map((s) => gl.getShaderInfoLog(s)).join() || "shader");
     for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) ?? 0; i < n; i++) { const name = gl.getActiveUniform(p, i)!.name; u[name] = gl.getUniformLocation(p, name); }
   }
-  /** The worlds first; the fire is the slowest to prepare and is only needed at the very end. */
+  /** The worlds first; the camp is the slowest to prepare and is only needed at the very end. */
   async prepare() {
     await Promise.all([this.finish(this.scene), this.finish(this.sprite)]);
-    this.lit = this.finish(this.fire).then(() => { this.drawFire(0, 0, 0); });
+    this.lit = this.finish(this.night).catch((e) => { console.warn("This browser cannot draw the camp, showing its links as a list.", e); this.camp.failed = true; });
   }
   lit: Promise<void> = Promise.resolve();
 
@@ -315,11 +268,11 @@ export class Stage {
   }
 
   /** The night camp. `top` is where its frame starts on screen, so the camera can tilt down into it. */
-  drawFire(top: number, softEdge: number, warm: number) {
-    const { gl } = this;
-    const u = this.fire.u;
+  drawCamp(top: number, softEdge: number, warm: number) {
+    const { gl } = this, u = this.night.u;
     if (!u.uRes) return;
-    gl.useProgram(this.fire.p);
+    gl.useProgram(this.night.p);
+    if (!this.camp.set(u, this.w, this.h)) return;
     gl.uniform2f(u.uRes, this.w, this.h);
     gl.uniform2f(u.uMouse, this.mouse[0], this.mouse[1]);
     gl.uniform1f(u.uTime, this.time % 1000);

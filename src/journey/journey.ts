@@ -1,3 +1,4 @@
+import type { Places } from "./camp";
 import { items, me, projects, type WorldId } from "@/lib/content";
 import { billboard, door, glow, lettering, pixel, type Fonts } from "./art";
 import films from "./films.json";
@@ -13,7 +14,7 @@ const FILMS = films as Record<Clip, Film & { pw: number }>;
 
 export type Spot = { id: string; x: number; y: number; w: number; h: number };
 export type State = { ready: boolean; progress: number; world: WorldId; stop: string | null; open: string | null; beside: string | null; waiting: boolean; phone: boolean };
-export type Frame = { p: number; speed: number; spots: Spot[]; book: number; mouse: [number, number]; camp: number; title: number; veil: number };
+export type Frame = { p: number; speed: number; spots: Spot[]; book: number; mouse: [number, number]; camp: number; places: Places; title: number; veil: number };
 
 // Where he stands in the armoury recording, in seconds: the room, then beside each weapon.
 const ROOM: [number, number] = [0.05, 1.1];
@@ -65,7 +66,7 @@ export class Journey {
   seen = false;
   /** Set by hand to hold the journey at a position, to look at a moment between two stops. */
   hold: number | null = null;
-  frame: Frame = { p: 0, speed: 0, spots: [], book: 0, mouse: [0, 0], camp: 0, title: 1, veil: 1 };
+  frame: Frame = { p: 0, speed: 0, spots: [], book: 0, mouse: [0, 0], camp: 0, places: null, title: 1, veil: 1 };
   private v = 0; // screens a second
   private goal: { at: number; then?: () => void } | null = null;
   private going = 0; // seconds since we set off
@@ -123,7 +124,7 @@ export class Journey {
     if (signal.aborted) return;
     this.need(this.clipAt(this.p));
     await Promise.all([this.stage.prepare(), ...Object.values(this.fonts).map((f) => document.fonts.load(`60px ${f}`).catch(() => null))]);
-    if (worldAt(this.p) === "camp") await this.stage.lit;
+    if (worldAt(this.p) === "camp") { this.stage.camp.load(this.stage.w, this.stage.h); await this.stage.lit; }
     if (signal.aborted) return;
     this.paint();
     this.last = performance.now();
@@ -340,6 +341,7 @@ export class Journey {
     const at = this.clipAt(this.p), next = BESIDE[at], done = (c: Clip) => (this.kind === "still" && (c === "glitch" || !!this.stills[c])) || this.players[c]?.loaded === 1 || this.players[c]?.failed;
     this.need(at);
     if (done(at)) for (const c of next) { this.need(c); if (!done(c)) break; }
+    if (this.state.ready && here && this.landed > 0.6 && done(at) && next.every(done)) st.camp.load(st.w, st.h); // everybody may ask for the camp from anywhere
     // closing a decoder or starting one costs the picture a beat: not while the light flies, nor as a world opens around it
     const calmly = this.landed > 0.6;
     if (calmly || this.phone) for (const c of ORDER) if (c !== at && !next.includes(c) && this.players[c]?.ready) this.players[c]!.free();
@@ -360,7 +362,7 @@ export class Journey {
     if (!this.state.ready) {
       const clip = this.clipAt(this.p), pl = this.players[clip];
       if (clip === "armoury" && this.players.room?.ready && !pl?.ready) pl?.seek(this.arrival(clip, true), 1); // on a phone the whole room is drawn as soon as it is in, and then nobody else asks for this one
-      const progress = world === "camp" ? 1 /* the fire needs no footage */ : this.kind === "still" || pl?.failed ? (this.stills[clip] ? 1 : 0.3) : pl ? Math.min(1, pl.loaded / (clip === "city" ? 0.15 : 0.3)) * 0.9 + (pl.ready ? 0.1 : 0) : 0;
+      const progress = world === "camp" ? (this.stage.camp.failed ? 1 : this.stage.camp.progress) : this.kind === "still" || pl?.failed ? (this.stills[clip] ? 1 : 0.3) : pl ? Math.min(1, pl.loaded / (clip === "city" ? 0.15 : 0.3)) * 0.9 + (pl.ready ? 0.1 : 0) : 0;
       const shown = lerp(this.state.progress, progress, 1 - Math.exp(-dt * 12));
       this.set({ progress: shown > 0.985 && progress === 1 ? 1 : shown, ready: shown > 0.985 && progress === 1 && this.free });
     }
@@ -392,7 +394,8 @@ export class Journey {
   private there(at: number) {
     const clip = this.clipAt(at), pl = this.players[clip];
     if (clip === "armoury" && !this.players.room?.ready) this.players.room?.seek(0, 1, true);
-    if (worldAt(at) === "camp" || pl?.failed || (pl?.ready && pl.reach >= (clip === "nest" ? seconds("nest", at) * FPS : 0))) return true;
+    if (worldAt(at) === "camp") { const c = this.stage.camp; c.load(this.stage.w, this.stage.h); return c.ready || c.failed; }
+    if (pl?.failed || (pl?.ready && pl.reach >= (clip === "nest" ? seconds("nest", at) * FPS : 0))) return true;
     this.need(clip);
     if (this.kind === "still") return !!this.stills[clip];
     pl?.seek(this.arrival(clip, at > this.p), 1);
@@ -624,6 +627,7 @@ export class Journey {
     fr.p = p;
     fr.speed = Math.abs(this.v);
     fr.spots = [];
+    fr.places = null;
     fr.mouse = st.mouse;
     fr.veil = this.veil;
     fr.camp = smooth((p - night[1] + 0.25) / 0.25);
@@ -642,9 +646,13 @@ export class Journey {
     if (g > 0 && g < 1) this.failure(g, dt);
     if (f > 0 && n < 1) this.nest(f, n, dt);
     if (n > 0) {
-      const q = smooth(n), top = st.h * (1 - q) * 1.02 - (q >= 1 ? 40 : 0), lit = this.calm || !this.cut || this.cut.t < 0.5 ? 1 : smooth((this.cut.t - 0.74) / 0.26);
-      this.at.fire = [st.w / 2 + (st.w > st.h ? 0.3 * st.h : 0) + st.mouse[0] * 0.03 * st.h, top + (0.745 + st.mouse[1] * 0.016) * st.h];
-      st.drawFire(top, st.h * 0.05 * (1 - q) + 1, smooth((n - 0.76) / 0.16) * lit); // the fire is out until the light reaches it
+      st.camp.load(st.w, st.h);
+      const q = smooth(n), top = q >= 1 ? 0 : st.h * (1 - q) * 1.05, lit = this.calm || !this.cut || this.cut.t < 0.5 ? 1 : smooth((this.cut.t - 0.74) / 0.26), [x, y] = st.camp.heart(st.w, st.h);
+      this.at.fire = [x, top + y];
+      st.drawCamp(top, st.h * 0.05 * (1 - q) + 1, smooth((n - 0.76) / 0.16) * lit); // the fire is out until the light reaches it
+      fr.places = st.camp.places(innerWidth, innerHeight);
+    } else {
+      st.camp.sleep();
     }
     if (this.cut) this.dark(this.cut);
     if (!under) this.shine();

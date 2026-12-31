@@ -4,16 +4,24 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { about, credits, items, me, worlds, type Item, type WorldId } from "@/lib/content";
+import type { Places } from "@/journey/camp";
 import type { Journey, State } from "@/journey/journey";
 import { LENGTH, smooth, worldSpan } from "@/journey/timeline";
 import { sound } from "@/journey/sound";
 import { Book, type BookHandle } from "./Book";
 import { Card } from "./Card";
+import { Constellation } from "./Constellation";
 import Loader from "./Loader";
 import { Calm, Halo, Mark, Note } from "./marks";
 
 const order: WorldId[] = ["west", "city", "armoury", "nest", "camp"];
 const first: State = { ready: false, progress: 0, world: "west", stop: null, open: null, beside: null, waiting: false, phone: false };
+
+/** Hangs the constellations in the open sky, clear of the ring. Without the picture the links stay a plain list. */
+function place(camp: HTMLElement, at: Places) {
+  camp.toggleAttribute("data-sky", !!at);
+  camp.querySelectorAll<HTMLElement>("li").forEach((li, i) => { li.style.transform = at ? `translate(clamp(-6px, ${at[i][0]}px - 50%, 100vw - 100% - 2px), ${at[i][1]}px) translateY(-50%)` : ""; });
+}
 
 /** Progress along the nav: every world gets an equal length of line, however long its scroll is. */
 function along(p: number) {
@@ -68,7 +76,7 @@ export default function Site() {
           book.current?.frame(f.book, dt, f.mouse);
           line.current?.style.setProperty("--along", `${along(f.p)}`);
           if (title.current) { title.current.style.opacity = `${f.title}`; title.current.style.transform = `translate3d(${f.mouse[0] * -9}px, ${f.mouse[1] * -6 - (1 - f.title) * 40}px, 0)`; title.current.style.visibility = f.title < 0.02 ? "hidden" : "visible"; }
-          if (camp.current) { camp.current.style.visibility = f.camp < 0.02 ? "hidden" : "visible"; camp.current.style.transform = `translate3d(${f.mouse[0] * -7}px, ${f.mouse[1] * -4 + (1 - f.camp) * 30}px, 0)`; [...camp.current.children].forEach((el, i) => { (el as HTMLElement).style.opacity = `${smooth(f.camp * 1.7 - i * 0.35)}`; }); }
+          if (camp.current) { camp.current.style.visibility = f.camp < 0.02 ? "hidden" : "visible"; [...camp.current.children].forEach((el, i) => { (el as HTMLElement).style.opacity = `${smooth(f.camp * 1.7 - i * 0.35)}`; }); if (f.camp > 0.02) place(camp.current, f.places); }
           if (foot.current) { foot.current.style.opacity = `${f.camp}`; foot.current.style.visibility = f.camp < 0.02 ? "hidden" : "visible"; }
           if (spots.current) spots.current.style.opacity = `${f.veil}`;
           for (const el of (spots.current?.children ?? []) as Iterable<HTMLElement>) {
@@ -154,7 +162,7 @@ export default function Site() {
   const enter = (w: WorldId) => { sound().press(); sound().rush(); if (s.open) journey.current?.close(); journey.current?.enter(w); };
   const touch = (id: string, el: HTMLElement) => { sound().press(); opener.current = el; journey.current?.touch(id); };
   const turn = useCallback(() => sound().page(), []);
-  const open = items.find((p) => p.id === s.open), shown = open ?? held, here = items.filter((p) => p.world === s.world), pictures = s.phone && s.world === "armoury";
+  const open = items.find((p) => p.id === s.open), shown = open ?? held, here = items.filter((p) => p.world === s.world), pictures = s.phone && s.world === "armoury", starry = s.world === "camp" && s.ready && !calm;
 
   if (open && open !== held) setHeld(open);
 
@@ -219,17 +227,15 @@ export default function Site() {
         {shown && <Card key={shown.id} item={shown} closing={!open} onClose={() => { sound().press(); close(); }} onGone={() => setHeld(null)} />}
 
         <section className="camp" ref={camp} aria-labelledby="camp-title" style={{ visibility: "hidden" }}>
-          <h2 id="camp-title">Thank you for riding along</h2>
-          <p>If you&rsquo;d like to build something together, there&rsquo;s a seat by the fire.</p>
-          <ul>
-            <li><a href={`mailto:${me.email}`}>Email</a></li>
-            <li><a href={me.linkedin}>LinkedIn</a></li>
-            <li><a href={me.github}>GitHub</a></li>
-            <li><a href={me.resume}>Resume</a></li>
-            <li><Link href="/work" {...leave}>View my work</Link></li>
+          <ul onPointerDown={() => sound().press()}>
+            <li><a href={`mailto:${me.email}`}><Constellation name="Email" live={starry} /></a></li>
+            <li><a href={me.linkedin}><Constellation name="LinkedIn" live={starry} /></a></li>
+            <li><a href={me.github}><Constellation name="GitHub" live={starry} /></a></li>
+            <li><a href={me.resume}><Constellation name="Resume" live={starry} /></a></li>
+            <li><Link href="/work" {...leave}><Constellation name="View my work" rows={s.phone ? "View my/work" : undefined} live={starry} /></Link></li>
           </ul>
-          </section>
-        <footer className="credits" ref={foot}>{credits}</footer>
+        </section>
+        <footer className="credits" ref={foot}><h2 id="camp-title">Thank you for riding along</h2>{credits}</footer>
 
         {/* the scroll itself, with the same story for anyone who cannot see it */}
         <div className="road" style={{ height: `${(LENGTH + 1) * 100}vh` }}>

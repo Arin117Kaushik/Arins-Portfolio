@@ -12,7 +12,8 @@ One full-screen canvas, one line of scenes. A push of the wheel, a swipe or a ke
 | Drawn lettering, billboards and doors | `src/journey/art.ts` |
 | One song per place, and the small touches | `src/journey/sound.ts`, files in `public/music`, cut by `../portfolio-footage/music.py` |
 | The book | `src/components/Book.tsx` |
-| Menu, cards, camp, cursor | `src/components/Site.tsx`, `src/app/globals.css` |
+| The camp at the end | `src/journey/camp.ts`, `src/components/Constellation.tsx`, `public/camp/` |
+| Menu, cards, cursor, the camp's links | `src/components/Site.tsx`, `src/app/globals.css` |
 | The ring, which is the menu | `src/components/Loader.tsx`; the ring itself in `src/journey/ring.ts`, pictures in `public/ring` |
 | The work page, over the Frieren scene | `src/components/Grimoire.tsx`, film in `public/work` |
 
@@ -27,6 +28,8 @@ The ring starts first and the first world loads behind it: started together they
 ## The light
 
 One light carries the visitor through every crossing: the West's sun, the gap between the saloon doors, the red sun on the first billboard, the other boards in their colours, the last pixel of the crash, the armoury's brazier, the knight, the campfire. `belongs()` in `journey.ts` says where it is for each position, so going back plays it in reverse. A jump from the menu closes the world around the light, flies it over and opens the next one from it (`fly()`, `carry()`); if that world is still arriving, the light hovers. Calm motion gets plain fades.
+
+The camp (`src/journey/camp.ts`) is one place rendered ahead of time, one light at a time: moonlight (`night`, its alpha cuts the trees out of the sky), firelight (`fire`, with `share` saying how much of it comes from each of three places in the flame, and how near everything is) and the sky with the ring we stand on (`sky`). The shader adds them up as light, so the real footage of a flame (`flame.mp4`) can drive how the rocks are lit. `desk-*` is for wide windows, `phone-*` for upright ones. The links are ordinary HTML hung in the open sky as constellations: their lines find each other slowly, all five at once, then fade and start over. `SHOTS` says where they hang, clear of the ring, and must follow the render.
 
 Cards grow out of the object that was pressed and go back into it (`src/components/Card.tsx`). Titles arrive in their world's own way (`come` in `stage.ts`: paint, neon, gold, mist). The top bar changes its lettering while its words are faded out. Nothing in it may be blurred or slanted: the first time a browser draws that, the picture stops for up to half a second, right as a world opens.
 

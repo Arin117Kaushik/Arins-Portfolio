@@ -210,16 +210,35 @@ ul { list-style: none; }
 
 /* ------------------------------------------------------------ the camp */
 .camp, .credits, .arrival { will-change: transform, opacity; }
-.camp { position: fixed; z-index: 11; left: clamp(1.25rem, 7vw, 8rem); top: 50%; translate: 0 -46%; width: min(33rem, calc(100vw - 2.5rem)); color: #ffeeda; }
-.camp h2 { font: 400 clamp(2rem, 3.600vw, 3.3rem)/1.12 var(--font-west), serif; text-wrap: balance; text-shadow: 0 2px 24px rgb(0 0 0 / .7); }
-.camp > p { font: italic 400 1.35rem/1.4 var(--font-book), serif; margin: 1rem 0 1.5rem; max-width: 27rem; text-wrap: balance; }
-.camp ul { display: flex; flex-wrap: wrap; gap: 0 1.7rem; font: 400 1.5rem/1 var(--font-book), serif; }
-.camp li a, .camp li span { display: inline-flex; align-items: center; gap: .5rem; min-height: 50px; }
-.camp li a { text-decoration: none; background: linear-gradient(#ff9d4d, #ff9d4d) 0 82% / 100% 1px no-repeat; transition: color .3s, background-size .5s var(--out), text-shadow .3s; }
-.camp li a:hover { color: #ffb066; text-shadow: 0 0 22px rgb(255 140 50 / .8); background-size: 100% 3px; }
-.camp li a:active { color: #fff; }
-.camp li span { opacity: .8; } .camp li small { font-size: .95rem; font-style: italic; }
-.credits { position: fixed; z-index: 11; inset: auto 1.25rem max(.8rem, env(safe-area-inset-bottom)); margin-inline: auto; max-width: 62rem; text-align: center; font: 400 .8rem/1.4 var(--font-book), serif; color: #c6b4a4; text-wrap: balance; text-shadow: 0 1px 3px #000; visibility: hidden; }
+.camp { position: fixed; z-index: 11; inset: 0; color: #ffeeda; text-align: center; pointer-events: none; padding: 30svh 1.25rem 0; }
+.credits h2 { margin-bottom: .5rem; color: #ffeeda; font: 400 clamp(1.25rem, 1.7vw, 1.9rem)/1.12 var(--font-west), serif; text-wrap: balance; text-shadow: 0 2px 18px rgb(0 0 0 / .8), 0 0 3px rgb(0 0 0 / .6); }
+/* without the picture the links are a list; with it they are constellations in the sky */
+.camp ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.7rem; margin-top: 1.4rem; font: 400 1.5rem/1 var(--font-book), serif; }
+.camp li a { display: inline-flex; align-items: center; min-height: 48px; pointer-events: auto; }
+.camp li svg { display: none; }
+.camp[data-sky] li { position: absolute; left: 0; top: 0; }
+/* reached by keyboard it lights up whole, which is its outline */
+.camp[data-sky] li a { border-radius: 24px; outline: none; -webkit-tap-highlight-color: transparent; }
+.camp[data-sky] li a > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.camp[data-sky] li svg { display: block; width: auto; height: calc(max(min(47px, 10.2vw), 2.7vw) * var(--size)); overflow: visible; transition: transform .9s var(--out); }
+.camp line { fill: none; stroke-linecap: round; stroke-dasharray: 1; }
+.camp .faint { stroke: #d3e2ff; stroke-width: .9; stroke-opacity: .82; }
+/* the pointer keeps its flame but not its circle here: nothing is drawn around a constellation */
+body:has(.camp[data-sky] li a:hover) .cursor i { opacity: 0; }
+/* pointed at: the lines run through it once more, brighter and thicker, and the stars swell */
+.camp :is(.bold, .glow) { opacity: 0; transition: opacity .5s; }
+.camp .bold { stroke: #f4f8ff; stroke-width: 2.1; } .camp .bold circle { stroke: none; fill: #fff; } .camp .glow { stroke: #7fb0ff; stroke-width: 7; stroke-opacity: .2; }
+.camp :is(.bold, .glow) line { stroke-dashoffset: 1; transition: stroke-dashoffset 0s .5s; }
+.camp li a:focus-visible svg { transform: scale(1.12); }
+.camp li a:focus-visible :is(.bold, .glow) { opacity: 1; transition-duration: .15s; }
+.camp li a:focus-visible :is(.bold, .glow) line { stroke-dashoffset: 0; transition: stroke-dashoffset .4s cubic-bezier(.4, 0, .3, 1) calc(var(--n) * .75s); }
+@media (hover: hover) {
+  .camp li a:hover svg { transform: scale(1.12); }
+  .camp li a:hover :is(.bold, .glow) { opacity: 1; transition-duration: .15s; }
+  .camp li a:hover :is(.bold, .glow) line { stroke-dashoffset: 0; transition: stroke-dashoffset .4s cubic-bezier(.4, 0, .3, 1) calc(var(--n) * .75s); }
+}
+.camp li a:active :is(.bold, .glow) { opacity: 1; transition-duration: .08s; } .camp li a:active :is(.bold, .glow) line { stroke-dashoffset: 0; transition: none; }
+.credits { position: fixed; z-index: 11; inset: auto 1.25rem max(.8rem, env(safe-area-inset-bottom)); margin-inline: auto; max-width: 82rem; text-align: center; font: 400 .8rem/1.4 var(--font-book), serif; color: #c6b4a4; text-wrap: balance; text-shadow: 0 1px 3px #000; visibility: hidden; }
 
 /* ------------------------------------------------------------ loader and cursor */
 .loader { position: fixed; inset: 0; z-index: 50; overflow: hidden; background: #010205; color: #eef6fb; font: 500 1rem/1 var(--font-visor), sans-serif; --load: 0; --line: rgb(190 222 238 / .34); }
@@ -372,11 +391,11 @@ body:has(.loader[data-warm][data-drawn]) :is(.book, .camp) { visibility: visible
   .card[data-world="city"] h2 { font-size: 3.2rem; }
   .card[data-world="armoury"] .kind { margin-top: 1.7rem; }
   .card[data-world="armoury"]::before { box-shadow: none; display: none; }
-  .camp { left: 1.25rem; right: 1.25rem; width: auto; top: 8.8rem; bottom: .9rem; translate: none; text-align: center; }
-  .camp ul { justify-content: center; } .camp > p { margin-inline: auto; font-size: 1.18rem; }
   .credits { font-size: .72rem; }
 }
 @media (max-width: 820px) and (max-height: 740px) {
+  /* the fire stays clear of the closing words */
+  .credits { inset-inline: .7rem; font-size: .66rem; line-height: 1.28; } .credits h2 { font-size: 1rem; margin-bottom: .2rem; }
   .card[data-world="armoury"] { padding: 3.7rem 1.6rem 1.3rem; font-size: 1.08rem; }
   .card[data-world="armoury"] .seal { width: 5.9rem; height: 5.9rem; top: -3rem; }
   .card[data-world="armoury"] h2 { font-size: 2.3rem; margin-bottom: .4rem; }
@@ -384,8 +403,6 @@ body:has(.loader[data-warm][data-drawn]) :is(.book, .camp) { visibility: visible
   .card { max-height: calc(100svh - 7.4rem); font-size: 1rem; line-height: 1.38; } .card .go { margin-top: .3rem; }
   .card[data-world="city"] { padding: 1.2rem 1.4rem 1rem; } .card[data-world="city"] h2 { font-size: 2.5rem; margin: .25rem 0 .7rem; }
   .card[data-world="nest"] { padding: 2rem 1.6rem 1.3rem; } .card[data-world="nest"] h2 { font-size: 2rem; margin-bottom: .5rem; }
-  .camp { top: 7.9rem; } .camp h2 { font-size: 1.6rem; } .camp > p { margin: .4rem auto .3rem; font-size: 1.05rem; }
-  .camp ul { font-size: 1.25rem; gap: 0 1.3rem; } .camp li a, .camp li span { min-height: 44px; }
 }
 @media (max-width: 430px) { [data-world] .nav { --size: .97rem; --track: 0; gap: 0 .3rem; } .home span { display: none; } .nav .home { min-width: 44px; } .work-link, .contact { padding-inline: .2rem; } }
 @media (max-width: 385px) { [data-world] .nav { --size: .88rem; padding-inline: .7rem; } [data-world="armoury"] .nav { --size: 1rem; } .nav li small { font-size: .82rem; } }

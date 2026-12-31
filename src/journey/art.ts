@@ -2,7 +2,7 @@
 import type { Item } from "@/lib/content";
 
 type Ctx = CanvasRenderingContext2D;
-export type Fonts = Record<"west" | "city" | "armoury" | "nest" | "text", string>;
+export type Fonts = Record<"west" | "city" | "armoury" | "nest" | "code", string>;
 
 function board(w: number, h: number): [HTMLCanvasElement, Ctx] {
   const c = document.createElement("canvas");
@@ -78,48 +78,59 @@ const wrap = (x: Ctx, text: string, w: number) => {
   return [...out, line];
 };
 
-/** A roadside billboard made of light. Three layouts so no two read the same. */
-export function billboard(p: Item, i: number, font: string, text: string) {
-  const W = 1280, H = i === 1 ? 960 : 720;
-  const [c, x] = board(W, H);
-  const hue = ["#ff5a3c", "#4fe3ff", "#ffd23c"][i];
-  x.fillStyle = "rgba(6,9,18,.86)";
-  x.beginPath();
-  x.moveTo(0, 0); x.lineTo(W, 0); x.lineTo(W, H - 90); x.lineTo(W - 90, H); x.lineTo(0, H);
-  x.fill();
-  x.strokeStyle = hue;
-  x.lineWidth = 6;
-  x.stroke();
-  const { over, line } = p.sign!, word = p.name;
-  // each board gets its own drawing, built from the road it stands on
-  x.save();
-  x.beginPath(); x.rect(0, 0, W, H); x.clip();
-  x.strokeStyle = hue;
+/** What the falling code is written in, sixty-four to a sheet of eight by eight. */
+export const GLYPHS = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ<>/\\|+=-*#$%&:;[]{}()?!^~_@.,'";
+export function sheet(code: string) {
+  const [c, x] = board(384, 512);
+  x.fillStyle = "#fff"; x.textAlign = "center"; x.font = `500 52px ${code}`;
+  [...GLYPHS].forEach((g, i) => x.fillText(g, (i % 8) * 48 + 24, (i >> 3) * 64 + 50));
+  return c;
+}
+
+const RED = "#ff4f45", CYAN = "#7cf3ff", YELLOW = "#fcee0a";
+/** The skills in the plugin, as its folder lists them. */
+const SKILLS = ["analytics-digest", "content-planner", "humanizer", "interviewer", "notes-writer", "post-writer", "profile-auditor", "publisher", "reply-drafter", "repurposer", "segment-campaigns"];
+
+/** A screen over the street. Each shows its project at work: the folder of skills, the cut in a video, a task found in the noise. */
+export function billboard(p: Item, i: number, code: string) {
+  const W = 1280, H = 720, [c, x] = board(W, H), r = dice(5 + i), { over, line } = p.sign!, name = p.name.toUpperCase();
+  const say = (t: string, left: number, y: number, size: number, color: string, weight = 500) => { x.font = `${weight} ${size}px ${code}`; x.fillStyle = color; x.fillText(t, left, y); return left + x.measureText(t).width; };
+  const cursor = (left: number, y: number) => { x.fillStyle = YELLOW; x.fillRect(left + 12, y - 36, 26, 46); };
+  x.beginPath(); x.moveTo(0, 0); x.lineTo(W, 0); x.lineTo(W, H - 70); x.lineTo(W - 70, H); x.lineTo(0, H); x.closePath();
+  x.fillStyle = "rgba(11,5,7,.9)"; x.fill();
+  x.strokeStyle = RED; x.lineWidth = 6; x.stroke();
+  x.font = `700 40px ${code}`;
+  const tab = x.measureText(over).width + 88;
+  x.fillStyle = RED; x.beginPath(); x.moveTo(0, 0); x.lineTo(tab, 0); x.lineTo(tab - 34, 68); x.lineTo(0, 68); x.fill();
+  say(over, 40, 48, 40, "#0b0507", 700);
   if (i === 0) {
-    x.globalAlpha = 0.9;
-    for (let k = 0; k < 15; k++) { x.lineWidth = 1 + k * 0.9; x.beginPath(); x.moveTo(980, 250); x.lineTo(980 + (k - 7) * 170, H + 40); x.stroke(); }
-    for (let k = 1; k < 9; k++) { x.lineWidth = 0.6 * k; const y = 250 + 470 * (k / 9) ** 2.2; x.beginPath(); x.moveTo(560, y); x.lineTo(W, y); x.stroke(); }
-    x.fillStyle = hue; x.beginPath(); x.arc(980, 250, 128, Math.PI, 0); x.fill();
+    name.split(" ").forEach((w, k) => say(w, 44, 262 + k * 156, 164, CYAN, 800));
+    x.font = `500 44px ${code}`;
+    const rows = wrap(x, line, 760);
+    let end = 0;
+    rows.forEach((l, k) => { end = say(l, 52, 540 + k * 62, 44, "#fff"); });
+    cursor(end, 540 + (rows.length - 1) * 62);
+    SKILLS.forEach((s, k) => say(s, 890, 160 + k * 48, 34, RED));
   } else if (i === 1) {
-    x.lineWidth = 5;
-    for (let k = 0; k < 17; k++) { x.globalAlpha = 1 - k / 20; x.beginPath(); x.ellipse(640, 330, 34 + k * 33, 250 - k * 12, k * 0.19, 0, 7); x.stroke(); }
+    say(name, 40, 332, 292, CYAN, 800);
+    for (let k = 0; k < 98; k++) { const cut = k >= 38 && k < 60, h = (cut ? 40 : 18) + r() * 74; x.fillStyle = cut ? YELLOW : RED; x.globalAlpha = cut ? 1 : 0.55; x.fillRect(52 + k * 12, 452 - h / 2, 6, h); }
+    x.globalAlpha = 1;
+    for (const k of [38, 60]) { x.fillStyle = YELLOW; x.fillRect(49 + k * 12 - 3, 384, 4, 136); }
+    say("2:00", 52 + 38 * 12 - 122, 414, 40, YELLOW, 700); say("2:30", 52 + 60 * 12 + 14, 414, 40, YELLOW, 700);
+    cursor(say(line, 52, 632, 44, "#fff"), 632);
   } else {
-    const r = dice(5);
-    for (let k = 0; k < 26; k++) { const h = 60 + r() * r() * 250; x.globalAlpha = 0.35 + r() * 0.65; x.fillStyle = hue; x.fillRect(716 + k * 22, H - h, 15, h); }
+    x.wordSpacing = "-76px"; say(name, 44, 300, 252, CYAN, 800); x.wordSpacing = "0px";
+    const noise = (n: number) => Array.from({ length: n }, () => (r() < 0.16 ? " " : GLYPHS[(r() * 58) | 0])).join("");
+    for (let k = 0; k < 6; k++) {
+      const y = 376 + k * 58;
+      x.globalAlpha = 0.42;
+      if (k !== 3) { say(noise(44 - (k === 5 ? 3 : 0)), 52, y, 44, RED); continue; }
+      const from = say(noise(3) + " ", 52, y, 44, RED); x.globalAlpha = 1;
+      const to = say(line, from + 10, y, 44, "#fff", 700); x.strokeStyle = YELLOW; x.lineWidth = 4; x.strokeRect(from - 8, y - 46, to - from + 62, 64); cursor(to, y);
+      x.globalAlpha = 0.42; say(noise(3), to + 72, y, 44, RED); x.globalAlpha = 1;
+    }
+    x.globalAlpha = 1;
   }
-  x.restore();
-  x.globalAlpha = 1;
-  x.fillStyle = "#fff";
-  if (i === 1) {
-    center(x, word.toUpperCase(), font, 640, 330, 940, 330)();
-    x.textAlign = "center"; x.letterSpacing = "8px"; x.font = `500 58px ${text}`; x.fillText(over.toUpperCase(), 640, 660);
-  } else {
-    x.textAlign = "left"; x.letterSpacing = "6px"; x.font = `500 56px ${text}`; x.fillText(over.toUpperCase(), 64, 118);
-    fit(x, word.toUpperCase(), font, i ? 1000 : 860, 286);
-    x.fillText(word.toUpperCase(), 52, 436);
-  }
-  x.letterSpacing = "0px"; x.font = `500 58px ${text}`; x.fillStyle = "#f2f9ff"; x.textAlign = i === 1 ? "center" : "left";
-  wrap(x, line, i === 1 ? 1020 : 640).forEach((l, k) => x.fillText(l, i === 1 ? 640 : 58, (i === 1 ? 752 : 528) + k * 66));
   return c;
 }
 

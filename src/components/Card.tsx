@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Item } from "@/lib/content";
+import { Code } from "./Code";
 import { Mark } from "./marks";
 
 const LEFT = ["c1", "c3", "n1", "n3", "a4", "a5", "a6"];
@@ -39,12 +40,13 @@ export function Card({ item, closing, onClose, onGone }: { item: Item; closing: 
           ? <img src={`/plates/${item.id}.webp`} alt="" width={240} height={240} />
           : <Mark world={item.world} />}
       </div>
-      <p className="kind">{item.object}</p>
+      <p className="kind">{item.world === "city" ? item.href?.replace("https://github.com/", "") : item.object}</p>
       <h2>{item.name}</h2>
       <p className="what">{item.line}</p>
       <dl>{item.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {item.href && <a className="go" href={item.href}>See it on GitHub</a>}
       <button type="button" className="shut" onClick={onClose} aria-label="Close"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>
+      {item.world === "city" && <Code />}
     </div>
   );
 }

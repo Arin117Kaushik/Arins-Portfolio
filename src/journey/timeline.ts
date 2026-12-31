@@ -36,7 +36,7 @@ const films: Record<Film, Key[]> = {
   nest: [{ at: still, sec: SEC.still }, { at: n1, sec: SEC.n1 }, { at: n2, sec: SEC.n2 }, { at: n3, sec: SEC.n3 }, { at: bench, sec: SEC.n4 }],
 };
 /** How long each stretch takes, in seconds, for the parts that are not plain footage. */
-const paces: [Span, number][] = [[doors, 2.3], [[drive, c3], 4.8], [glitch, 4], [flame, 2.8], [night, 2.4]];
+const paces: [Span, number][] = [[doors, 2.3], [[drive, c3], 4.8], [glitch, 4], [flame, 2.8], [night, 5.4]];
 
 export const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 export const smooth = (v: number) => { const x = clamp01(v); return x * x * (3 - 2 * x); };
@@ -67,7 +67,7 @@ export const nearestStop = (p: number) => STOPS.reduce((a, b) => (Math.abs(b.at 
 /** How settled we are at a stop: 0 travelling, 1 arrived. */
 export const settled = (p: number, id: string, lead = 0.4) => smooth(1 - Math.abs(p - stop(id).at) / lead);
 
-const STARTS: [WorldId, number][] = [["west", 0], ["city", lerp(...doors, 0.5)], ["armoury", lerp(...glitch, 0.8)], ["nest", lerp(...flame, 0.55)], ["camp", lerp(...night, 0.6)]];
+const STARTS: [WorldId, number][] = [["west", 0], ["city", lerp(...doors, 0.5)], ["armoury", lerp(...glitch, 0.8)], ["nest", lerp(...flame, 0.55)], ["camp", lerp(...night, 0.47)]];
 export const worldAt = (p: number): WorldId => STARTS.findLast(([, at]) => p >= at)![0];
 export const worldSpan = (w: WorldId): Span => { const i = STARTS.findIndex(([id]) => id === w); return [STARTS[i][1], STARTS[i + 1]?.[1] ?? LENGTH]; };
 /** Where the menu takes you: straight to what that world has to say. */

@@ -59,7 +59,7 @@ export function Constellation({ name, live, rows = name }: { name: string; live:
   const { w, h, lines, turns, stars } = chart(rows), root = useRef<SVGSVGElement>(null), n = lines.length, id = name.replace(/\s/g, "");
   const r = (v: number) => Math.round(v * 100) / 100;
   useEffect(() => {
-    if (!live || !root.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!live || !root.current) return;
     const faint = root.current.querySelector(".faint")!, opts = { duration: ROUND, iterations: Infinity };
     const starts = turns.map((t) => HIDDEN + (t / n) * (DRAWN - HIDDEN - SLOW));
     const runs = [...faint.children].map((l, i) => l.animate([{ strokeDashoffset: 1, offset: 0 }, { strokeDashoffset: 1, offset: starts[i], easing: "ease-in-out" }, { strokeDashoffset: 0, offset: starts[i] + SLOW }, { strokeDashoffset: 0, offset: 1 }], opts));

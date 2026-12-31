@@ -1,6 +1,6 @@
 import type { Places } from "./camp";
 import { items, me, projects, type WorldId } from "@/lib/content";
-import { billboard, door, glow, lettering, pixel, type Fonts } from "./art";
+import { billboard, door, glow, lettering, pixel, sheet, type Fonts } from "./art";
 import films from "./films.json";
 import { FPS, Player, type Film } from "./player";
 import { Stage, type Picture, type Quad, type SceneLook, type View } from "./stage";
@@ -40,9 +40,9 @@ type Lamp = { x: number; y: number; r: number; power: number; tint: RGB; square:
 const SUN: RGB = [1, 0.8, 0.48], RED: RGB = [1, 0.2, 0.15], GREEN: RGB = [0.5, 1, 0.25], PALE: RGB = [0.72, 0.86, 1], FIRE: RGB = [1, 0.55, 0.2];
 const blend = (a: RGB, b: RGB, t: number) => a.map((v, i) => lerp(v, b[i], t)) as RGB;
 const BOARDS: Board[] = [
-  { id: "c1", sun: [0.766, 0.28], tint: [1, 0.4, 0.26], vp: [755, 414], quad: [902, 162, 1432, 83, 1432, 437, 902, 392], phone: [593, 139, 917, 103, 917, 325, 593, 308] },
-  { id: "c2", sun: [0.5, 0.344], tint: [0.36, 0.9, 1], vp: [755, 414], quad: [78, 108, 579, 177, 579, 419, 78, 464], phone: [579, 106, 911, 139, 911, 338, 579, 364] },
-  { id: "c3", sun: [0.857, 0.65], tint: [1, 0.8, 0.28], vp: [755, 414], quad: [902, 162, 1432, 83, 1432, 437, 902, 392], phone: [593, 139, 917, 103, 917, 325, 593, 308] },
+  { id: "c1", sun: [0.436, 0.82], tint: [1, 0.7, 0.16], vp: [755, 414], quad: [902, 162, 1432, 83, 1432, 437, 902, 392], phone: [593, 139, 917, 103, 917, 325, 593, 308] },
+  { id: "c2", sun: [0.865, 0.86], tint: [1, 0.7, 0.16], vp: [755, 414], quad: [78, 108, 579, 177, 579, 419, 78, 464], phone: [579, 106, 911, 139, 911, 338, 579, 364] },
+  { id: "c3", sun: [0.855, 0.745], tint: [1, 0.7, 0.16], vp: [755, 414], quad: [902, 162, 1432, 83, 1432, 437, 902, 392], phone: [593, 139, 917, 103, 917, 325, 593, 308] },
 ];
 // Hallownest's objects: where each stands when we stop beside it, and its size.
 const THINGS: { id: string; sec: number; x: number; y: number; rx: number; ry: number }[] = [
@@ -289,13 +289,14 @@ export class Journey {
   }
 
   private paint() {
-    const { west, city, armoury, nest, text } = this.fonts, T = (k: string, c: HTMLCanvasElement) => (this.art[k] = this.stage.texture(c));
+    const { west, city, armoury, nest, code } = this.fonts, T = (k: string, c: HTMLCanvasElement) => (this.art[k] = this.stage.texture(c));
     const [first, last] = me.name.toUpperCase().split(" ");
     T("name", lettering([first, last], west, { w: 2048, h: 1100, color: "#a3301f", shade: "#3d110a", wear: 0.55, seed: 4 }));
     T("city", lettering(this.phone ? ["NIGHT", "CITY"] : ["NIGHT CITY"], city, { w: 2048, h: this.phone ? 1300 : 620, color: "#ffffff" }));
     T("armoury", lettering(["The Armoury"], armoury, { w: 2048, h: 460, color: "#ffffff" }));
     T("nest", lettering(["HALLOWNEST"], nest, { w: 2048, h: 380, color: "#ffffff", spacing: 0.1 }));
-    projects.forEach((p, i) => T(p.id, billboard(p, i, city, text)));
+    projects.forEach((p, i) => T(p.id, billboard(p, i, code)));
+    this.stage.glyphs = this.stage.texture(sheet(code));
     T("doorL", door(true));
     T("doorR", door(false));
     T("pixel", pixel());
@@ -432,10 +433,10 @@ export class Journey {
     const { p, stage: { w: W, h: H, time } } = this, { doors, glitch, flame, night } = spans, d = through(p, doors), g = through(p, glitch), f = through(p, flame), n = through(p, night);
     const make = ([x, y]: [number, number], r: number, power: number, tint: RGB, square = 0): Lamp => ({ x, y, r: H * r, power, tint, square });
     const mid: [number, number] = [W / 2, H * 0.5], mix = (a: [number, number], b: [number, number], t: number): [number, number] => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
-    if (n > 0) { // it leaves the knight, falls past the ground and the stars, and lights the fire
-      const from = this.at.knight ?? mid, fire = this.at.fire ?? mid, t = clamp01((n - 0.06) / 0.72), y = lerp(from[1] - H * 0.16 * smooth(n / 0.2), fire[1], t * t);
+    if (n > 0) { // it leaves the sleeping knight, sinks through the dark, and lights the fire
+      const from = this.at.knight ?? mid, fire = this.at.fire ?? mid, t = smooth((n - 0.34) / 0.44), y = lerp(from[1] - H * 0.05 * smooth((n - 0.12) / 0.26), fire[1], t);
       const land = smooth((n - 0.74) / 0.08);
-      return make([lerp(from[0], fire[0], smooth(t)), y], 0.075 + 0.2 * land, smooth(n / 0.12) * (1 - smooth((n - 0.8) / 0.16)), blend(PALE, FIRE, smooth((n - 0.3) / 0.45)));
+      return make([lerp(from[0], fire[0], t), y], 0.075 + 0.2 * land, smooth((n - 0.12) / 0.2) * (1 - smooth((n - 0.8) / 0.16)), blend(PALE, FIRE, smooth((n - 0.42) / 0.32)));
     }
     if (f > 0) { // the armoury's green flame cools, drifts and becomes the light the knight stands in
       const from = this.at.flame ?? [W, 0], to = this.at.knight ?? [W * 0.5, H * 0.6], t = smooth((f - 0.28) / 0.36), arc = Math.sin(t * Math.PI), [x, y] = mix([Math.max(0, Math.min(from[0], W * 1.02)), Math.max(from[1], 0)], to, t);
@@ -644,16 +645,17 @@ export class Journey {
     if (d > 0 && d < 1) this.doors(d);
     if (g > 0.78 && f < 1) this.armoury(g, f, dt);
     if (g > 0 && g < 1) this.failure(g, dt);
-    if (f > 0 && n < 1) this.nest(f, n, dt);
-    if (n > 0) {
+    if (n > 0) { // one world goes out, for a moment there is only the light, and the night comes up around it
       st.camp.load(st.w, st.h);
-      const q = smooth(n), top = q >= 1 ? 0 : st.h * (1 - q) * 1.05, lit = this.calm || !this.cut || this.cut.t < 0.5 ? 1 : smooth((this.cut.t - 0.74) / 0.26), [x, y] = st.camp.heart(st.w, st.h);
-      this.at.fire = [x, top + y];
-      st.drawCamp(top, st.h * 0.05 * (1 - q) + 1, smooth((n - 0.76) / 0.16) * lit); // the fire is out until the light reaches it
+      st.camp.up = 1 - smooth((n - 0.4) / 0.6);
+      const lit = this.calm || !this.cut || this.cut.t < 0.5 ? 1 : smooth((this.cut.t - 0.74) / 0.26), [x, y] = st.camp.heart(st.w, st.h);
+      this.at.fire = [x, y];
+      st.drawCamp(smooth((n - 0.47) / 0.35), smooth((n - 0.76) / 0.16) * lit); // the fire is out until the light reaches it
       fr.places = st.camp.places(innerWidth, innerHeight);
     } else {
       st.camp.sleep();
     }
+    if (f > 0 && n < 1) this.nest(f, n, dt);
     if (this.cut) this.dark(this.cut);
     if (!under) this.shine();
   }
@@ -710,9 +712,10 @@ export class Journey {
       const size = x < 0 ? 1 / (1 - x * 5.5) : 1 / (1 - x * 1.05), hot = this.hotFor[b.id], bob = this.calm ? 0 : Math.sin(st.time * 1.3) * 3;
       const q = about(this.fit(this.phone ? (b.phone.map((n, i) => (i % 2 ? n + this.low(v) : n + v.x - 755)) as Quad) : b.quad, v), b.vp, size).map((n, i) => (i % 2 ? n + bob : n)) as Quad;
       this.at[b.id] = this.toScreen(v, ...onQuad(q, ...b.sun));
+      const code = this.calm ? undefined : smooth((x + 0.4) / 0.4); // written as it comes up the road
       const alpha = smooth((size - 0.18) / 0.2) * (1 - smooth((x - 0.25) / 0.3)) * (1 - smooth(g / 0.12));
-      st.drawSprite(this.art[b.id], q, v, { alpha: alpha * lerp(0.96, 1, hot), parallax: this.calm ? 0 : -10 }, s.pic);
-      st.drawSprite(this.art[b.id], q, v, { alpha: alpha * (0.12 + 0.55 * hot), mode: "light", scan: 1, parallax: this.calm ? 0 : -10 }, s.pic);
+      st.drawSprite(this.art[b.id], q, v, { alpha: alpha * lerp(0.96, 1, hot), code, parallax: this.calm ? 0 : -10 }, s.pic);
+      st.drawSprite(this.art[b.id], q, v, { alpha: alpha * (0.12 + 0.55 * hot), mode: "light", scan: 1, code, parallax: this.calm ? 0 : -10 }, s.pic);
       if (Math.abs(x) < 0.04) this.spot(b.id, v, q);
     }
   }
@@ -747,7 +750,7 @@ export class Journey {
     if (title > 0) {
       if (this.phone) st.drawSprite(this.art.armoury, box((whole ? HOME : v.x) - 184, 596, 368, 83), v, { mode: "light", alpha: 0.95 * title, come, tint: [1, 0.8, 0.46] }, s.pic);
       else { // laid into the empty floor, along the tiles
-        const inlay: Quad = [848, 528, 1428, 800, 1285, 867, 705, 595];
+        const inlay: Quad = [836, 508, 1210, 683, 1118, 726, 744, 551]; // clear of the row of weapons
         st.drawSprite(this.art.armoury, inlay, v, { mode: "paint", alpha: 0.96 * title, come, tint: [2.1, 1.65, 0.95] }, s.pic);
         st.drawSprite(this.art.armoury, inlay, v, { mode: "light", alpha: 0.34 * title, come, tint: [1, 0.7, 0.36] }, s.pic);
       }
@@ -768,8 +771,8 @@ export class Journey {
     let glowAt: [number, number] = [st.w * 0.5, st.h * 0.6];
     if (s) {
       const lean = this.phone ? THINGS.reduce((sum, t) => sum + settled(this.p, t.id, 0.4) * Math.max(-80, Math.min(80, t.x - s.pic.left - s.pic.w / 2)), 0) : 0;
-      const v = this.view("nest", s.pic, s.f, 1 + 0.08 * (1 - smooth(f)), lean);
-      v.y += (smooth(n) * st.h * 1.02) / v.k;
+      const v = this.view("nest", s.pic, s.f, 1 + 0.08 * (1 - smooth(f)) + 0.1 * smooth(n), lean), asleep = clamp01((n - 0.03) / 0.41);
+      v.y += (smooth(n) * st.h * 0.045) / v.k;
       glowAt = this.toScreen(v, ...KNIGHT);
       let hot: SceneLook["hot"], best = 0.01;
       for (const t of THINGS) {
@@ -777,7 +780,7 @@ export class Journey {
         if (near > 0.9 && !n) this.spot(t.id, v, box(cx - t.rx, t.y - t.ry, t.rx * 2, t.ry * 2));
         if (power > best) { best = power; hot = { x: cx, y: t.y, rx: t.rx * 1.35, ry: t.ry * 1.35, power, tint: t.id === "n1" ? [1, 0.42, 0.42] : [0.62, 0.8, 1] }; }
       }
-      if (!entering || grow > 0) st.drawScene(s.pic, v, { hot, reveal: entering ? { kind: "glow", x: glowAt[0], y: glowAt[1], r: grow ** 1.7 * Math.hypot(st.w, st.h) * 1.3, soft: 0.45 } : undefined });
+      if (asleep < 1 && (!entering || grow > 0)) st.drawScene(s.pic, v, { hot, reveal: entering ? { kind: "glow", x: glowAt[0], y: glowAt[1], r: grow ** 1.7 * Math.hypot(st.w, st.h) * 1.3, soft: 0.45 } : asleep > 0 ? { kind: "sleep", x: glowAt[0], y: glowAt[1], r: asleep, soft: st.h * 0.5 } : undefined });
       this.at.knight = glowAt;
       const come = (f - 0.78) / 0.22, title = smooth(this.calm ? come : come * 6) * (1 - smooth((this.p - stop("still").at) / 0.4));
       if (title > 0) st.drawSprite(this.art.nest, this.phone ? box(v.x - 186, this.top(v) + 150 + this.low(v), 372, 69) : this.fit(box(224, 150, 1120, 208), v), v, { mode: "light", alpha: 0.8 * title, come: this.calm ? undefined : { how: "mist", show: clamp01(come) }, tint: [0.78, 0.88, 1], parallax: this.calm ? 0 : -9 }, s.pic);

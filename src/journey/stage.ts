@@ -10,7 +10,7 @@ export type View = { x: number; y: number; k: number }; // centre in picture pix
 export type Picture = { tex: WebGLTexture; w: number; h: number; left: number; old?: { tex: WebGLTexture; left: number; mix: number } };
 type RGB = [number, number, number];
 
-export type Reveal = { kind: "all" } | { kind: "glow"; x: number; y: number; r: number; soft: number };
+export type Reveal = { kind: "all" } | { kind: "glow" | "sleep"; x: number; y: number; r: number; soft: number };
 
 export type SceneLook = {
   gain?: number;
@@ -28,6 +28,7 @@ export type SpriteLook = {
   tint?: RGB;
   parallax?: number;
   scan?: number;
+  code?: number; // how much of a screen has been written, 0 to 1
   behind?: "sky" | "light"; // only over open sky, or only over the bright distance
   /** How a title arrives, and how much of it is there. Brushed on, switched on, poured, or gathered out of light. */
   come?: { how: "paint" | "neon" | "gold" | "mist"; show: number };
@@ -70,6 +71,11 @@ void main(){
   } else c = pic(uA, uLeft, p);
   if (uMix > .001) c = mix(c, pic(uB, uLeftB, p), uMix);
   if (uRed > .001) { float l = dot(c, vec3(.3, .55, .15)); c = mix(c, vec3(l*1.5, l*.12, l*.16), uRed); }
+  if (uRev == 2) {                                               // falling asleep: the colour drains, then the dark goes first, what glows and what is near the light last
+    vec3 g = c*.6; float w0 = hash(f)*6.283; for (int i = 1; i < 11; i++) { float r = 5.2*sqrt(float(i)), w = w0 + float(i)*2.4; g += one(uA, uLeft, p + r*vec2(cos(w), sin(w))); }
+    float d = length(f - uRevP.xy)/uRevP.w, m = dot(g, vec3(.028, .052, .014))*.62 + exp(-d*d*3.2)*.5, t = uRevP.z;
+    a = smoothstep(t*1.62 - .56, t*1.62, m)*(1. - smoothstep(.72, 1., t)); if (a <= .002) discard; c = mix(c, dot(c, vec3(.3, .55, .15))*vec3(.86, .94, 1.08), smoothstep(0., .6, t)*.8)*(1. - .55*t);
+  }
   vec2 l = (p - uLight.xy)/uLight.z; float near = exp(-dot(l, l)*1.6);
   c *= uGain*mix(1., near*1.1, uQuiet); c += c*uLightC*near*uQuiet;
   if (uHotK > .001) { vec2 h = (p - uHot.xy)/uHot.zw; c += uHotC*exp(-dot(h, h)*1.3)*uHotK*(.05 + c*1.1); }
@@ -77,7 +83,7 @@ void main(){
 }`;
 
 const SPRITE = COMMON + `
-uniform sampler2D uTex; uniform mat3 uH; uniform float uAlpha, uScan; uniform vec3 uTint; uniform int uMode, uBehind, uCome; uniform float uShow; uniform vec4 uHole;
+uniform sampler2D uTex; uniform mat3 uH; uniform float uAlpha, uScan; uniform vec3 uTint; uniform int uMode, uBehind, uCome; uniform float uShow, uCode; uniform vec4 uHole; uniform sampler2D uGlyph;
 float soft(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main(){
   if (uMode == 3) { o = vec4(0., 0., 0., uAlpha*smoothstep(uHole.z*(1. - uHole.w), uHole.z, length(frag() - uHole.xy))); return; }
@@ -92,6 +98,16 @@ void main(){
   }
   else if (uCome == 3) { float k = uShow*1.2 - u.x; a *= smoothstep(0., .05, k); lit += vec3(1.5, 1., .5)*exp(-k*k*90.)*step(uShow, .999); }
   else if (uCome == 4) a *= e*e;
+  if (uCode > 0.) { // a screen: code falls down it, and what it passes over turns into the words
+    vec2 s = vec2(textureSize(uTex, 0)), n = vec2(uCode, uCode*s.y/s.x*.75), g = u*n, c = floor(g), k = g - c;
+    float id = floor(hash(c + floor(uTime*(3. + 9.*hash(c.yx)) + hash(c)*9.)*.173)*64.), lod = clamp(log2(length(fwidth(g))*34.), 0., 3.);
+    float ink = textureLod(uGlyph, (vec2(mod(id, 8.), floor(id/8.)) + k)/8., lod).a;
+    float head = fract(uTime*(.05 + .07*hash(vec2(c.x, 1.))) + hash(vec2(c.x, 2.)))*(n.y + 24.) - c.y, rain = head > 0. ? exp(-head*.16) : 0.;
+    float age = uShow*1.42 - .62*c.y/n.y - .4*hash(vec2(c.x, 3.)) - .06*hash(c), told = smoothstep(.27, .3, age), word = max(max(t.r, t.g), t.b);
+    vec3 fresh = mix(t.rgb*1.5, vec3(.75, 1., 1.)*(.25 + word), exp(-max(age, 0.)*16.))*step(0., age)*ink + vec3(.8, .16, .13)*ink*exp(-max(age, 0.)*7.)*step(0., age);
+    float clear = 1. - smoothstep(.02, .2, dot(textureLod(uTex, (c + .5)/n, 5.).rgb, vec3(.5)));
+    t.rgb = mix(fresh + vec3(.043, .02, .027)*t.a, t.rgb, told) + vec3(.62, .13, .11)*ink*rain*clear*.6*told;
+  }
   if (uBehind == 1) { vec3 c = one(uA, uLeft, p); a *= smoothstep(.30, .46, c.b)*smoothstep(-.16, -.06, c.b - c.r); }     // the open sky is the only thing this blue or this white
   else if (uBehind == 2) { // the bright distance: whatever is dark is near, and stands in front
     float l = 0.; for (int i = 0; i < 9; i++) l += dot(one(uA, uLeft, p + (vec2(i % 3, i / 3) - 1.)*2.6), vec3(.033, .066, .012));
@@ -118,6 +134,7 @@ export class Stage {
   private night: Prog;
   readonly camp: Camp;
   private blank: WebGLTexture;
+  glyphs: WebGLTexture | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
@@ -224,8 +241,8 @@ export class Stage {
     gl.uniform4f(u.uHot, h?.x ?? 0, h?.y ?? 0, h?.rx ?? 1, h?.ry ?? 1);
     gl.uniform3fv(u.uHotC, h?.tint ?? [1, 1, 1]);
     gl.uniform1f(u.uHotK, h?.power ?? 0);
-    gl.uniform1i(u.uRev, r.kind === "glow" ? 1 : 0);
-    if (r.kind === "glow") gl.uniform4f(u.uRevP, r.x, r.y, r.r, r.soft);
+    gl.uniform1i(u.uRev, r.kind === "glow" ? 1 : r.kind === "sleep" ? 2 : 0);
+    if (r.kind !== "all") gl.uniform4f(u.uRevP, r.x, r.y, r.r, r.soft);
     if (k.add) gl.blendFunc(gl.ONE, gl.ONE);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (k.add) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -249,7 +266,10 @@ export class Stage {
     gl.uniform1f(u.uScan, k.scan ?? 0);
     gl.uniform3fv(u.uTint, k.tint ?? [1, 1, 1]);
     gl.uniform1i(u.uCome, k.come && k.come.show < 1 ? { paint: 1, neon: 2, gold: 3, mist: 4 }[k.come.how] : 0);
-    gl.uniform1f(u.uShow, k.come?.show ?? 1);
+    gl.uniform1f(u.uShow, k.come?.show ?? k.code ?? 1);
+    gl.uniform1f(u.uCode, k.code === undefined ? 0 : 64);
+    if (k.code !== undefined) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.glyphs); }
+    gl.uniform1i(u.uGlyph, 3);
     gl.uniform1i(u.uMode, { paint: 0, solid: 1, light: 2 }[k.mode ?? "solid"]);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(x0, this.h - y1, x1 - x0, y1 - y0);
@@ -267,8 +287,8 @@ export class Stage {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  /** The night camp. `top` is where its frame starts on screen, so the camera can tilt down into it. */
-  drawCamp(top: number, softEdge: number, warm: number) {
+  /** The night camp: `come` is how much of it has come up out of the dark, `warm` how far the fire is lit. */
+  drawCamp(come: number, warm: number) {
     const { gl } = this, u = this.night.u;
     if (!u.uRes) return;
     gl.useProgram(this.night.p);
@@ -276,8 +296,7 @@ export class Stage {
     gl.uniform2f(u.uRes, this.w, this.h);
     gl.uniform2f(u.uMouse, this.mouse[0], this.mouse[1]);
     gl.uniform1f(u.uTime, this.time % 1000);
-    gl.uniform1f(u.uTop, top);
-    gl.uniform1f(u.uSoft, softEdge);
+    gl.uniform1f(u.uCome, come);
     gl.uniform1f(u.uWarm, warm);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

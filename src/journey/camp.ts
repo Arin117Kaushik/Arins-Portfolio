@@ -15,7 +15,7 @@ const PICTURES = ["sky", "night", "fire", "share"] as const;
 
 export const CAMP = `#version 300 es
 precision highp float; out vec4 o;
-uniform sampler2D uSky, uNight, uFire, uShare, uFlame; uniform vec2 uRes, uMouse; uniform vec4 uView, uBox; uniform float uTime, uTop, uSoft, uWarm, uDepth;
+uniform sampler2D uSky, uNight, uFire, uShare, uFlame; uniform vec2 uRes, uMouse; uniform vec4 uView, uBox; uniform float uTime, uCome, uWarm, uDepth;
 float h1(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x*p.y); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(h1(i), h1(i + vec2(1,0)), f.x), mix(h1(i + vec2(0,1)), h1(i + vec2(1,1)), f.x), f.y); }
 vec3 dec(vec3 e){ e = pow(e, vec3(2.2)); return e/max(1. - e, .004); }
@@ -24,8 +24,8 @@ vec3 film(vec3 x){ return clamp((x*(2.51*x + .03))/(x*(2.43*x + .59) + .14), 0.,
 float level(vec2 q, float mean){ return mix(1., pow(lum(textureLod(uFlame, q, 6.).rgb), 1.6)/mean, .55); }
 float spark(vec2 at, vec2 p, float r){ return exp(-dot(at - p, at - p)/(r*r)); }
 void main(){
-  vec2 f = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y); float a = uTop <= 0. ? 1. : smoothstep(uTop - uSoft, uTop + uSoft, f.y); if (a < .002) discard;
-  vec2 s = (f - vec2(0., uTop))/uRes, uv = mix(uView.xy, uView.zw, s), asp = vec2(uRes.x/uRes.y, 1.), k = (uView.zw - uView.xy)/uRes; // k: picture per screen pixel
+  vec2 f = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  vec2 s = f/uRes, uv = mix(uView.xy, uView.zw, s), asp = vec2(uRes.x/uRes.y, 1.), k = (uView.zw - uView.xy)/uRes; // k: picture per screen pixel
   // the air shakes over the fire
   vec2 b = (uv - uBox.xy)/(uBox.zw - uBox.xy), away = b - vec2(.5, -.1); float heat = exp(-dot(away*vec2(2.2, 1.5), away*vec2(2.2, 1.5)))*uWarm;
   vec2 shake = (vec2(n2(vec2(uv.x*90., uv.y*50. + uTime*2.6)), n2(vec2(uv.x*80. + 9., uv.y*46. + uTime*2.2))) - .5)*heat*.0028;
@@ -49,19 +49,21 @@ void main(){
     vec3 bloom = vec3(0.); vec2 q = clamp(fb, vec2(.04), vec2(.96)); float off = length((fb - q)*vec2(1., 1.)); bloom = (pow(textureLod(uFlame, q, 4.5).rgb, vec3(1.8))*.10 + pow(textureLod(uFlame, q, 6.).rgb, vec3(1.6))*.12)*exp(-off*7.);
     c += (bloom + vec3(1., .40, .11)*(.060*exp(-length((b - vec2(.5, .62))*vec2(1., .8))*2.1) + .012*exp(-length((b - vec2(.5, .6)))*.62))*blaze)*uWarm;
     // sparks, riding up on the heat
-    vec2 px = f, F = (mix(uBox.xy, uBox.zw, vec2(.48, .80)) - uView.xy)/(uView.zw - uView.xy)*uRes + vec2(0., uTop); float H = (uBox.w - uBox.y)/(uView.w - uView.y)*uRes.y, r = max(1., uRes.y/900.)*1.15; float sp = 0.;
+    vec2 px = f, F = (mix(uBox.xy, uBox.zw, vec2(.48, .80)) - uView.xy)/(uView.zw - uView.xy)*uRes; float H = (uBox.w - uBox.y)/(uView.w - uView.y)*uRes.y, r = max(1., uRes.y/900.)*1.15; float sp = 0.;
     for (int i = 0; i < 13; i++) { float id = float(i), life = 2.2 + 2.6*h1(vec2(id, 1.)), t = uTime/life + h1(vec2(id, 2.)), n = floor(t), e = fract(t), g = h1(vec2(id, n)); if (g < .25) continue;
       vec2 p = F + vec2((g - .6)*.30 + (n2(vec2(e*5. + id*9., n)) - .5)*.55*e, -e*(.65 + 1.25*h1(vec2(id, n + 5.))) + .05)*H; sp += spark(px, p, r*(1.2 - .5*e))*smoothstep(0., .06, e)*pow(1. - e, 1.4)*(.6 + .6*n2(vec2(uTime*16., id))); }
     c += vec3(1., .46, .13)*sp*2.4*uWarm;
   }
-  vec2 v = s - .5; c *= 1. - dot(v, v)*.42; if (uRes.x < uRes.y*.95) c *= 1. - smoothstep(.88, .945, uv.y)*.97; c = pow(film(c*.95), vec3(1./2.2)); c += (h1(f + fract(uTime)*91.) - .5)/128.;
-  o = vec4(clamp(c, 0., 1.)*a, a);
+  vec2 v = s - .5; c *= (1. - dot(v, v)*.42)*uCome; if (uRes.x < uRes.y*.95) c *= 1. - smoothstep(.88, .945, uv.y)*.97; c = pow(film(c*.95), vec3(1./2.2)); c += (h1(f + fract(uTime)*91.) - .5)/128.;
+  o = vec4(clamp(c, 0., 1.), 1.);
 }`;
 
 /** The pictures, the flame and where everything is on screen. The drawing itself is done by the stage. */
 export class Camp {
   /** Pictures in, 0 to 1. `ready` once it can be shown; `failed` if it never will be. */
   progress = 0;
+  /** 1 on the way in, 0 once there. */
+  up = 0;
   ready = false;
   failed = false;
   private drawn = false;
@@ -115,7 +117,11 @@ export class Camp {
   }
 
   /** Which part of the picture is on screen, as left, top, right, bottom. */
-  private frame(w: number, h: number): Camp["view"] {
+  private frame(w: number, h: number): Camp["view"] { // on arrival the eyes are a little up in the sky, and come down to the fire
+    const [l, t, r, b] = this.rest(w, h), up = this.up, mx = (r - l) * 0.03 * up, my = (b - t) * 0.06 * up, y = Math.max(0, t - 0.05 * up);
+    return [l + mx, y, r - mx, y + b - t - my];
+  }
+  private rest(w: number, h: number): Camp["view"] {
     const [rw, rh] = SHOTS[this.shape!].res, a = w / h, tall = this.shape === "phone", base = tall ? 0.94 : 1; // the sand ends just below that; a phone sees it fade out instead
     if (a * rh > rw) { return [0, Math.max(0, base - rw / a / rh), 1, Math.max(base, rw / a / rh)]; }
     const u = Math.max(tall ? 0.7 : 0.78, (a * rh) / rw); // a squarish window squeezes the picture a little rather than losing a name

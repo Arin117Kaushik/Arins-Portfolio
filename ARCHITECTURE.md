@@ -13,7 +13,7 @@ One full-screen canvas, one line of scenes. A push of the wheel, a swipe or a ke
 | One song per place, and the small touches | `src/journey/sound.ts`, files in `public/music`, cut by `../portfolio-footage/music.py` |
 | The book | `src/components/Book.tsx` |
 | The camp at the end | `src/journey/camp.ts`, `src/components/Constellation.tsx`, `public/camp/` |
-| Menu, cards, cursor, the camp's links | `src/components/Site.tsx`, `src/app/globals.css`, `public/cursors.webp` (a column per world, lit arrows below) |
+| Menu, cards, cursor, the camp's links | `src/components/Site.tsx`, `src/app/globals.css`, `src/components/Cursor.tsx`, `public/cursors.webp` (a column per world, lit arrows below) |
 | The ring, which is the menu | `src/components/Loader.tsx`; the ring itself in `src/journey/ring.ts`, pictures in `public/ring` |
 | The work page, over the Frieren scene | `src/components/Grimoire.tsx`, film in `public/work` |
 

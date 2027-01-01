@@ -306,7 +306,7 @@ body:has(.loader[data-warm][data-drawn]) :is(.book, .camp) { visibility: visible
 .cursor { position: fixed; z-index: 70; left: 0; top: 0; pointer-events: none; opacity: 0; display: none; --of: 1; }
 [data-cursor] .cursor { display: block; }
 [data-cursor], [data-cursor] a, [data-cursor] button { cursor: none; }
-.cursor i, .cursor i::after { position: absolute; width: 38px; height: 41.45px; background: url(/cursors.webp) calc(var(--of) * -38px) 0 / 228px 82.9px; }
+.cursor i, .cursor i::after { position: absolute; width: 38px; height: 41.45px; background: url(/cursors.webp) calc(var(--of) * -38px) 0 / 266px 82.9px; }
 .cursor i { left: -4.3px; top: -3.5px; transform-origin: 4.3px 3.5px; transition: scale .16s var(--out); }
 .cursor i::after { content: ""; inset: 0; background-position-y: -41.45px; opacity: 0; transition: opacity .18s; }
 .cursor[data-hot] i::after { opacity: 1; }
@@ -387,6 +387,20 @@ body:has(.loader[data-warm][data-drawn]) :is(.book, .camp) { visibility: visible
   .veil { height: 100%; background: linear-gradient(rgb(5 9 28 / .5), rgb(5 9 28 / .34) 24svh, rgb(5 9 28 / .82) 52svh, rgb(5 9 28 / .92)); }
   .mage footer { display: block; } .mage footer p { margin-top: .6rem; }
 }
+
+.mage .cursor { --of: 6; }
+/* one picture holds the aura, the circle and the motes: glows drawn by the browser froze the first move of the mouse */
+.aura, .spell, .motes b { position: absolute; background: url(/work/mana.webp) 0 0 / 212px 104px; will-change: transform, opacity; }
+.aura, .spell { left: 11px; top: 15px; translate: -50% -50%; }
+.aura { width: 104px; height: 104px; opacity: .3; scale: .6; transition: opacity .3s, scale .5s var(--out); }
+.spell { width: 84px; height: 84px; background-position-x: -104px; opacity: 0; scale: .7; rotate: -80deg; transition: opacity .18s, scale .4s var(--out), rotate .7s var(--out); }
+.cursor[data-hot] .aura { opacity: .85; scale: 1; }
+.cursor[data-hot] .spell { opacity: .9; scale: 1; rotate: 0deg; }
+.cursor[data-down] .spell { scale: 1.16; }
+.motes { position: fixed; inset: 0; z-index: 69; pointer-events: none; overflow: hidden; display: none; }
+[data-cursor] .motes { display: block; }
+.motes b { left: -6px; top: -6px; width: 12px; height: 12px; background-position-x: -188px; opacity: 0; }
+.motes b:nth-child(3n) { background-position-x: -200px; }
 
 /* ------------------------------------------------------------ smaller screens */
 @media (max-width: 1080px) { .nav { grid-template-columns: auto minmax(0, 1fr) auto; gap: 1.2rem; --size: 1rem; } }

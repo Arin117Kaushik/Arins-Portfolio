@@ -11,6 +11,7 @@ import { sound } from "@/journey/sound";
 import { Book, type BookHandle } from "./Book";
 import { Card } from "./Card";
 import { Constellation } from "./Constellation";
+import { Cursor } from "./Cursor";
 import Loader from "./Loader";
 import { Calm, Halo, Mark, Note } from "./marks";
 
@@ -41,7 +42,6 @@ export default function Site() {
   const book = useRef<BookHandle>(null);
   const spots = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
-  const cursor = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLDivElement>(null);
   const camp = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLElement>(null);
@@ -144,26 +144,6 @@ export default function Site() {
     return () => removeEventListener("keydown", key);
   }, [s.world, s.stop, s.ready]);
 
-  // the cursor belongs to the world you are in
-  useEffect(() => {
-    if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-    document.documentElement.setAttribute("data-cursor", "");
-    let hot: Element | null = null;
-    const move = (e: PointerEvent) => {
-      const c = cursor.current;
-      if (c) { c.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`; c.style.opacity = "1"; }
-      const at = (e.target as Element).closest?.("a, button") ?? null;
-      if (at !== hot) { hot = at; c?.toggleAttribute("data-hot", !!at); if (at) sound().near(); }
-    };
-    const down = () => cursor.current?.setAttribute("data-down", ""), up = () => cursor.current?.removeAttribute("data-down");
-    const out = () => { if (cursor.current) cursor.current.style.opacity = "0"; };
-    addEventListener("pointermove", move);
-    addEventListener("pointerdown", down);
-    addEventListener("pointerup", up);
-    document.documentElement.addEventListener("pointerleave", out);
-    return () => { document.documentElement.removeAttribute("data-cursor"); removeEventListener("pointermove", move); removeEventListener("pointerdown", down); removeEventListener("pointerup", up); document.documentElement.removeEventListener("pointerleave", out); };
-  }, []);
-
   const back = () => { if (ring) return; journey.current?.rest(); setMenu(true); setRing("back"); sound().rush(); };
   const enter = (w: WorldId) => { sound().press(); sound().rush(); if (s.open) journey.current?.close(); journey.current?.enter(w); };
   const touch = (id: string, el: HTMLElement) => { sound().press(); opener.current = el; journey.current?.touch(id); };
@@ -263,7 +243,7 @@ export default function Site() {
           onUp={() => up.current?.()} onOpen={() => { setMenu(false); if (journey.current) journey.current.free = journey.current.seen = true; }}
           onShut={() => { if (journey.current) journey.current.seen = false; }} onGone={() => setRing(null)} />
       )}
-      <div className="cursor" ref={cursor} aria-hidden="true"><i /></div>
+      <Cursor near={() => sound().near()} />
       {leaving && <div className="nightfall" />}
       <noscript><style>{".loader{display:none}"}</style><div className="plain-note"><p>{me.line}</p><a href="/work">View my work</a></div></noscript>
     </>

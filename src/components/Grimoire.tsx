@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { sound } from "@/journey/sound";
 import { me, projects, workCredits } from "@/lib/content";
+import { MageCursor } from "./Cursor";
 import { Calm, Note } from "./marks";
 
 const STILL = 14; // the party under the meteors, for anyone who wants the page to hold still
@@ -108,6 +109,7 @@ export default function Grimoire() {
         </ul>
         <p>{workCredits}</p>
       </footer>
+      <MageCursor calm={calm} />
     </div>
   );
 }

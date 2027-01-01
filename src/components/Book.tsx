@@ -35,7 +35,7 @@ function Page({ c, i }: { c: Words; i: number }) {
       <h3>{c.name}</h3>
       <hr />
       <p className="chapter-line">{c.line}</p>
-      <dl>{c.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      <dl data-figures={c.name === "Results" || undefined}>{c.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     </div>
   );
 }

@@ -1,8 +1,7 @@
-// Everything drawn for the scenes: painted signs, billboards, doors. All original.
-import type { Item } from "@/lib/content";
+// Everything drawn for the scenes: painted signs and doors. All original.
 
 type Ctx = CanvasRenderingContext2D;
-export type Fonts = Record<"west" | "city" | "armoury" | "nest" | "code", string>;
+export type Fonts = Record<"west" | "city" | "armoury" | "nest", string>;
 
 function board(w: number, h: number): [HTMLCanvasElement, Ctx] {
   const c = document.createElement("canvas");
@@ -68,71 +67,6 @@ export function lettering(lines: string[], font: string, o: { w: number; h: numb
   return c;
 }
 
-const wrap = (x: Ctx, text: string, w: number) => {
-  const out: string[] = [];
-  let line = "";
-  for (const word of text.split(" ")) {
-    const next = line ? `${line} ${word}` : word;
-    if (x.measureText(next).width > w && line) { out.push(line); line = word; } else line = next;
-  }
-  return [...out, line];
-};
-
-/** What the falling code is written in, sixty-four to a sheet of eight by eight. */
-export const GLYPHS = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ<>/\\|+=-*#$%&:;[]{}()?!^~_@.,'";
-export function sheet(code: string) {
-  const [c, x] = board(384, 512);
-  x.fillStyle = "#fff"; x.textAlign = "center"; x.font = `500 52px ${code}`;
-  [...GLYPHS].forEach((g, i) => x.fillText(g, (i % 8) * 48 + 24, (i >> 3) * 64 + 50));
-  return c;
-}
-
-const RED = "#ff4f45", CYAN = "#7cf3ff", YELLOW = "#fcee0a";
-/** The skills in the plugin, as its folder lists them. */
-const SKILLS = ["analytics-digest", "content-planner", "humanizer", "interviewer", "notes-writer", "post-writer", "profile-auditor", "publisher", "reply-drafter", "repurposer", "segment-campaigns"];
-
-/** A screen over the street. Each shows its project at work: the folder of skills, the cut in a video, a task found in the noise. */
-export function billboard(p: Item, i: number, code: string) {
-  const W = 1280, H = 720, [c, x] = board(W, H), r = dice(5 + i), { over, line } = p.sign!, name = p.name.toUpperCase();
-  const say = (t: string, left: number, y: number, size: number, color: string, weight = 500) => { x.font = `${weight} ${size}px ${code}`; x.fillStyle = color; x.fillText(t, left, y); return left + x.measureText(t).width; };
-  const cursor = (left: number, y: number) => { x.fillStyle = YELLOW; x.fillRect(left + 12, y - 36, 26, 46); };
-  x.beginPath(); x.moveTo(0, 0); x.lineTo(W, 0); x.lineTo(W, H - 70); x.lineTo(W - 70, H); x.lineTo(0, H); x.closePath();
-  x.fillStyle = "rgba(11,5,7,.9)"; x.fill();
-  x.strokeStyle = RED; x.lineWidth = 6; x.stroke();
-  x.font = `700 40px ${code}`;
-  const tab = x.measureText(over).width + 88;
-  x.fillStyle = RED; x.beginPath(); x.moveTo(0, 0); x.lineTo(tab, 0); x.lineTo(tab - 34, 68); x.lineTo(0, 68); x.fill();
-  say(over, 40, 48, 40, "#0b0507", 700);
-  if (i === 0) {
-    name.split(" ").forEach((w, k) => say(w, 44, 262 + k * 156, 164, CYAN, 800));
-    x.font = `500 44px ${code}`;
-    const rows = wrap(x, line, 760);
-    let end = 0;
-    rows.forEach((l, k) => { end = say(l, 52, 540 + k * 62, 44, "#fff"); });
-    cursor(end, 540 + (rows.length - 1) * 62);
-    SKILLS.forEach((s, k) => say(s, 890, 160 + k * 48, 34, RED));
-  } else if (i === 1) {
-    say(name, 40, 332, 292, CYAN, 800);
-    for (let k = 0; k < 98; k++) { const cut = k >= 38 && k < 60, h = (cut ? 40 : 18) + r() * 74; x.fillStyle = cut ? YELLOW : RED; x.globalAlpha = cut ? 1 : 0.55; x.fillRect(52 + k * 12, 452 - h / 2, 6, h); }
-    x.globalAlpha = 1;
-    for (const k of [38, 60]) { x.fillStyle = YELLOW; x.fillRect(49 + k * 12 - 3, 384, 4, 136); }
-    say("2:00", 52 + 38 * 12 - 122, 414, 40, YELLOW, 700); say("2:30", 52 + 60 * 12 + 14, 414, 40, YELLOW, 700);
-    cursor(say(line, 52, 632, 44, "#fff"), 632);
-  } else {
-    x.wordSpacing = "-76px"; say(name, 44, 300, 252, CYAN, 800); x.wordSpacing = "0px";
-    const noise = (n: number) => Array.from({ length: n }, () => (r() < 0.16 ? " " : GLYPHS[(r() * 58) | 0])).join("");
-    for (let k = 0; k < 6; k++) {
-      const y = 376 + k * 58;
-      x.globalAlpha = 0.42;
-      if (k !== 3) { say(noise(44 - (k === 5 ? 3 : 0)), 52, y, 44, RED); continue; }
-      const from = say(noise(3) + " ", 52, y, 44, RED); x.globalAlpha = 1;
-      const to = say(line, from + 10, y, 44, "#fff", 700); x.strokeStyle = YELLOW; x.lineWidth = 4; x.strokeRect(from - 8, y - 46, to - from + 62, 64); cursor(to, y);
-      x.globalAlpha = 0.42; say(noise(3), to + 72, y, 44, RED); x.globalAlpha = 1;
-    }
-    x.globalAlpha = 1;
-  }
-  return c;
-}
 
 /** One batwing door: louvres, frame and worn paint, lit from the street side. */
 export function door(left: boolean) {

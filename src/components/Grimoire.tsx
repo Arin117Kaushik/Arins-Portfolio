@@ -89,7 +89,7 @@ export default function Grimoire() {
                 <div className="page" id={`about-${p.id}`} inert={!on}>
                   <div>
                     <p>{p.line}</p>
-                    <dl>{p.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+                    <dl>{[...(p.story ?? []), ...p.facts.filter(([k]) => k === "Tools")].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
                     {p.href && <a href={p.href}>See it on GitHub</a>}
                   </div>
                 </div>
@@ -105,7 +105,7 @@ export default function Grimoire() {
           <li><a href={me.linkedin}>LinkedIn</a></li>
           <li><a href={me.github}>GitHub</a></li>
           <li><a href={me.resume}>Resume</a></li>
-          <li><Link href="/">See it as a journey</Link></li>
+          <li><Link href="/">Explore the interactive version</Link></li>
         </ul>
         <p>{workCredits}</p>
       </footer>

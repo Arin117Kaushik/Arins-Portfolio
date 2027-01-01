@@ -9,11 +9,13 @@ One full-screen canvas, one line of scenes. A push of the wheel, a swipe or a ke
 | What each scene draws, clicks, travel, loading | `src/journey/journey.ts` |
 | Drawing (WebGL2). The footage is never warped, blended or graded | `src/journey/stage.ts` |
 | Decoding frames (WebCodecs), forwards, backwards and looped | `src/journey/player.ts` |
-| Drawn lettering, billboards and doors | `src/journey/art.ts` |
+| Drawn lettering and doors | `src/journey/art.ts` |
+| Billboards and the films on the project panels | `public/show/` (made by `posters.py` and `show.py` in `../portfolio-footage`) |
+| How everything should look, sound and read | `DESIGN.md` |
 | One song per place, and the small touches | `src/journey/sound.ts`, files in `public/music`, cut by `../portfolio-footage/music.py` |
 | The book | `src/components/Book.tsx` |
 | The camp at the end | `src/journey/camp.ts`, `src/components/Constellation.tsx`, `public/camp/` |
-| Menu, cards, cursor, the camp's links | `src/components/Site.tsx`, `src/app/globals.css`, `src/components/Cursor.tsx`, `public/cursors.webp` (a column per world, lit arrows below) |
+| Menu, cards, panels, cursor, the camp's links | `src/components/Site.tsx`, `src/app/globals.css`, `src/components/Cursor.tsx`, `public/cursors.webp` (a column per world, lit arrows below) |
 | The ring, which is the menu | `src/components/Loader.tsx`; the ring itself in `src/journey/ring.ts`, pictures in `public/ring` |
 | The work page, over the Frieren scene | `src/components/Grimoire.tsx`, film in `public/work` |
 
@@ -27,7 +29,7 @@ The ring starts first and the first world loads behind it: started together they
 
 ## The light
 
-The three billboards are screens that show each project at work, drawn in `art.ts`. Falling code writes them as they come up the road (`uCode` in the sprite shader), and `Code.tsx` does the same on their cards, painted over words that are there all along. The calm button turns both off.
+The three billboards are posters, loaded as pictures and drawn by `city()` in `journey.ts`. They arrive in torn strips (`come: cut` in `stage.ts`). Opening a project (`src/components/Panel.tsx`) slows time: `slow` in `journey.ts` stops the walk and spreads the green (`uSlow` in the scene shader), and `sound().slow()` sinks the song. The first panel is painted once behind the ring, so the first press is smooth. The calm button turns the slowing, the strips and the copies off.
 
 One light carries the visitor through every crossing: the West's sun, the gap between the saloon doors, the cursor on each of the city's screens, the last pixel of the crash, the armoury's brazier, the knight, the campfire. `belongs()` in `journey.ts` says where it is for each position, so going back plays it in reverse. A jump from the menu closes the world around the light, flies it over and opens the next one from it (`fly()`, `carry()`); if that world is still arriving, the light hovers. Calm motion gets plain fades.
 
@@ -53,4 +55,4 @@ Every push to `master` publishes to https://arinkaushik.vercel.app through Verce
 
 ## Checks
 
-`npm test`, then with the dev server running, in `../portfolio-footage`: `use.py a|b|c` (a visitor on desktop and phone), `gate.py menu|return|keys|off|phone|blocked` (the ring's menu, the way back, sound on and off), `song.py back|on fast|slow` (no hush between songs), `start.py <address> <allowed|pressed> [work] [Mbps]` (how long the first song takes), `walk.py desk|phone` (Hallownest), `bar.py` (the top bar at every width), `door.py` and `stall.py` (the work page), `read.py` (contrast), `smooth.py desk|phone` and `pace.py down|up` (smoothness), `odd.py slow nodecoder nogl calm`, `shots.py desk|phone|short|square|wide <name> <positions>`.
+`npm test`, then with the dev server running, in `../portfolio-footage`: `use.py a|b|c` (a visitor on desktop and phone), `gate.py menu|return|keys|off|phone|blocked` (the ring's menu, the way back, sound on and off), `song.py back|on fast|slow` (no hush between songs), `start.py <address> <allowed|pressed> [work] [Mbps]` (how long the first song takes), `walk.py desk|phone` (Hallownest), `bar.py` (the top bar at every width), `door.py` and `stall.py` (the work page), `read.py` (contrast), `street.py <address> [phone|calm]` (the billboards and panels), `slow.py desk|phone` and `cards.py desk|phone|short|wide|tab` (photographs), `smooth.py desk|phone` and `pace.py down|up` (smoothness), `odd.py slow nodecoder nogl calm`, `shots.py desk|phone|short|square|wide <name> <positions>`.

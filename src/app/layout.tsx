@@ -9,8 +9,7 @@ import "./globals.css";
 const west = localFont({ variable: "--font-west", src: "./fonts/holtwood-one-sc.woff2", weight: "400" });
 const book = localFont({ variable: "--font-book", src: [{ path: "./fonts/im-fell-english.woff2", weight: "400", style: "normal" }, { path: "./fonts/im-fell-english-italic.woff2", weight: "400", style: "italic" }], adjustFontFallback: "Times New Roman" });
 const city = localFont({ variable: "--font-city", src: "./fonts/big-shoulders.woff2", weight: "900", adjustFontFallback: false, preload: false });
-const cityText = localFont({ variable: "--font-city-text", src: [{ path: "./fonts/saira-condensed-500.woff2", weight: "500" }, { path: "./fonts/saira-condensed-600.woff2", weight: "600" }], preload: false });
-const code = localFont({ variable: "--font-code", src: "./fonts/jetbrains-mono.woff2", weight: "100 800", adjustFontFallback: false, preload: false }); // every screen in Night City
+const cityText = localFont({ variable: "--font-city-text", src: [{ path: "./fonts/rajdhani-500.woff2", weight: "500" }, { path: "./fonts/rajdhani-600.woff2", weight: "600" }, { path: "./fonts/rajdhani-700.woff2", weight: "700" }], preload: false }); // the face the game itself speaks in
 const armoury = localFont({ variable: "--font-armoury", src: "./fonts/grenze-gotisch.woff2", weight: "500 600", preload: false });
 // the loading screen: a wide, machined face for the name, a visor read-out for the rest
 const hull = localFont({ variable: "--font-hull", src: "./fonts/michroma.woff2", weight: "400" });
@@ -21,14 +20,14 @@ const spell = localFont({ variable: "--font-spell", src: [{ path: "./fonts/zen-o
 const nest = localFont({ variable: "--font-nest", src: "./fonts/bellefair.woff2", weight: "400", adjustFontFallback: "Times New Roman", preload: false });
 
 export const metadata: Metadata = {
-  title: { default: `${me.name}, a player who builds things`, template: `%s, ${me.name}` },
+  title: { default: `${me.name}, AI automation and operations`, template: `%s, ${me.name}` },
   description: me.about,
 };
 export const viewport: Viewport = { themeColor: "#000000" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={[west, book, city, cityText, code, armoury, nest, hull, visor, mage, spell].map((f) => f.variable).join(" ")} suppressHydrationWarning>
+    <html lang="en" className={[west, book, city, cityText, armoury, nest, hull, visor, mage, spell].map((f) => f.variable).join(" ")} suppressHydrationWarning>
       <body>
         <script dangerouslySetInnerHTML={{ __html: OPENING }} />
         {children}

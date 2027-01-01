@@ -1,6 +1,6 @@
 import type { Places } from "./camp";
 import { items, me, projects, type WorldId } from "@/lib/content";
-import { billboard, door, glow, lettering, pixel, sheet, type Fonts } from "./art";
+import { door, glow, lettering, pixel, type Fonts } from "./art";
 import films from "./films.json";
 import { FPS, Player, type Film } from "./player";
 import { Stage, type Picture, type Quad, type SceneLook, type View } from "./stage";
@@ -39,6 +39,8 @@ type RGB = [number, number, number];
 type Lamp = { x: number; y: number; r: number; power: number; tint: RGB; square: number };
 const SUN: RGB = [1, 0.8, 0.48], RED: RGB = [1, 0.2, 0.15], GREEN: RGB = [0.5, 1, 0.25], PALE: RGB = [0.72, 0.86, 1], FIRE: RGB = [1, 0.55, 0.2];
 const blend = (a: RGB, b: RGB, t: number) => a.map((v, i) => lerp(v, b[i], t)) as RGB;
+/** What a poster leaves behind when time slows, nearest first. */
+const GHOSTS: RGB[] = [[0.1, 0.95, 0.72], [0.05, 0.68, 0.78], [0.1, 0.34, 0.8]];
 const BOARDS: Board[] = [
   { id: "c1", sun: [0.436, 0.82], tint: [1, 0.7, 0.16], vp: [755, 414], quad: [902, 162, 1432, 83, 1432, 437, 902, 392], phone: [593, 139, 917, 103, 917, 325, 593, 308] },
   { id: "c2", sun: [0.865, 0.86], tint: [1, 0.7, 0.16], vp: [755, 414], quad: [78, 108, 579, 177, 579, 419, 78, 464], phone: [579, 106, 911, 139, 911, 338, 579, 364] },
@@ -88,6 +90,7 @@ export class Journey {
   private hotFor: Record<string, number> = {};
   private hover: string | null = null;
   private drive = 0; // seconds into the walk, which never stops while we are in the city
+  private slow = 0; // how far time has slowed, 0 to 1: a project is open
   private room = { sec: ROOM[0], at: -1, to: -1, back: false, side: 0, then: undefined as (() => void) | undefined };
   private look = { x: HOME, v: 0, t: 0, held: false, at: HOME }; // a phone looking around the room: where to, and where the picture really is
   private seat = 0; // seconds into sitting on the bench
@@ -143,7 +146,7 @@ export class Journey {
   private push = 0; // how hard the visitor is scrolling, 0 to 1
 
   private listen(signal: AbortSignal) {
-    const free = (e: Event) => { const c = (e.target as Element).closest?.(".card"); return !!c && c.scrollHeight > c.clientHeight + 2; };
+    const free = (e: Event) => { const c = (e.target as Element).closest?.(".card, .inner"); return !!c && c.scrollHeight > c.clientHeight + 2; };
     addEventListener("wheel", (e) => {
       if (e.ctrlKey || free(e)) return;
       e.preventDefault();
@@ -188,7 +191,7 @@ export class Journey {
     }, { signal, passive: false });
 
     addEventListener("keydown", (e) => {
-      if (e.altKey || e.metaKey || e.ctrlKey || (e.target as Element).closest?.(".card") && free(e)) return;
+      if (e.altKey || e.metaKey || e.ctrlKey || (e.target as Element).closest?.(".card, .inner") && free(e)) return;
       const onButton = e.key === " " && (e.target as Element).closest?.("a, button");
       const dir = ["ArrowDown", "PageDown"].includes(e.key) || (e.key === " " && !e.shiftKey && !onButton) ? 1 : ["ArrowUp", "PageUp"].includes(e.key) || (e.key === " " && e.shiftKey && !onButton) ? -1 : 0;
       if (dir) { e.preventDefault(); if (!e.repeat) this.go(dir, true); }
@@ -278,25 +281,25 @@ export class Journey {
     const pl = (this.players[clip] = new Player(this.stage.gl, FILMS[clip]));
     void pl.load(`/footage/${clip}.${this.kind}.bin`, this.end.signal).then(() => { if (pl.failed) void this.picture(clip); });
   }
-  private async picture(clip: Clip) {
+  private picture(clip: Clip) { return this.image(`/footage/${clip}.webp`, (t) => (this.stills[clip] = t)); }
+  private async image(src: string, done: (t: WebGLTexture) => void) {
     try {
-      const blob = await fetch(`/footage/${clip}.webp`, { signal: this.end.signal }).then((r) => { if (!r.ok) throw new Error(`${clip} ${r.status}`); return r.blob(); });
+      const blob = await fetch(src, { signal: this.end.signal }).then((r) => { if (!r.ok) throw new Error(`${src} ${r.status}`); return r.blob(); });
       const img = await createImageBitmap(blob);
       if (this.end.signal.aborted) return;
-      this.stills[clip] = this.stage.texture(img);
+      done(this.stage.texture(img));
       img.close();
     } catch (e) { if (!this.end.signal.aborted) console.warn(e); }
   }
 
   private paint() {
-    const { west, city, armoury, nest, code } = this.fonts, T = (k: string, c: HTMLCanvasElement) => (this.art[k] = this.stage.texture(c));
+    const { west, city, armoury, nest } = this.fonts, T = (k: string, c: HTMLCanvasElement) => (this.art[k] = this.stage.texture(c));
     const [first, last] = me.name.toUpperCase().split(" ");
     T("name", lettering([first, last], west, { w: 2048, h: 1100, color: "#a3301f", shade: "#3d110a", wear: 0.55, seed: 4 }));
     T("city", lettering(this.phone ? ["NIGHT", "CITY"] : ["NIGHT CITY"], city, { w: 2048, h: this.phone ? 1300 : 620, color: "#ffffff" }));
     T("armoury", lettering(["The Armoury"], armoury, { w: 2048, h: 460, color: "#ffffff" }));
     T("nest", lettering(["HALLOWNEST"], nest, { w: 2048, h: 380, color: "#ffffff", spacing: 0.1 }));
-    projects.forEach((p, i) => T(p.id, billboard(p, i, code)));
-    this.stage.glyphs = this.stage.texture(sheet(code));
+    for (const p of projects) void this.image(`/show/board-${p.id}.webp`, (t) => (this.art[p.id] = t));
     T("doorL", door(true));
     T("doorR", door(false));
     T("pixel", pixel());
@@ -332,9 +335,11 @@ export class Journey {
     this.set({ world, stop: here?.id ?? null, beside: world === "armoury" && this.room.at >= 0 ? `a${this.room.at + 1}` : null });
     if (this.state.open && !here && !this.cut) this.set({ open: null });
 
+    const dive = world === "city" && !!this.state.open && !this.calm;
+    this.slow = clamp01(this.slow + (dive ? dt / 0.7 : -dt / 0.42));
     const inCity = this.p > lerp(...spans.doors, 0.4) && this.p < lerp(...spans.glitch, 0.5);
     const city = this.players.city, more = !city || city.loaded === 1 || city.reach > this.drive * FPS + 12; // on a slow line the walk waits for its film
-    this.drive = inCity ? (this.drive + (more ? dt : 0) * (this.calm ? 1 : 1 + 0.5 * Math.min(1, Math.abs(this.v) * 1.2))) % (FILMS.city.frames / FPS) : 0;
+    this.drive = inCity ? (this.drive + (more ? dt : 0) * (1 - smooth(this.slow * 1.6)) * (this.calm ? 1 : 1 + 0.5 * Math.min(1, Math.abs(this.v) * 1.2))) % (FILMS.city.frames / FPS) : 0;
     if (world === "armoury") this.live(dt);
     if (this.state.ready) this.born += dt;
 
@@ -697,25 +702,30 @@ export class Journey {
     if (!s) return;
     // the walk is a loop: its one cut is dressed as the interference that later takes over
     const T = FILMS.city.frames / FPS, seam = this.calm ? 0 : Math.max(0, 1 - Math.min(this.drive, T - this.drive) / 0.1) * 0.5, fail = smooth((g - 0.04) / 0.32);
-    const v = this.view("city", s.pic, s.f, 1 + 0.4 * (1 - smooth((d - 0.44) / 0.56)) + 0.05 * fail);
+    const v = this.view("city", s.pic, s.f, 1 + 0.4 * (1 - smooth((d - 0.44) / 0.56)) + 0.05 * fail + 0.05 * smooth(this.slow), 0, -26 * smooth(this.slow));
     this.at.far = this.toScreen(v, 755, 414);
     const by = Math.max(0, (this.p - stop("drive").at) / 0.8), on = smooth((d - 0.66) / 0.34), title = (this.calm ? on : smooth((d - 0.66) / 0.05)) * (1 - smooth((by - 0.32) / 0.3));
+    const from = BOARDS.find((b) => Math.abs(this.p - stop(b.id).at) < 0.1); // the poster time slows around
     const glare = smooth((this.drive - 11.4) / 1.2) * (1 - smooth((this.drive - 15.6) / 1.4)); // he looks into the sun; the sky is held down while the pale title stands in it
-    st.drawScene(s.pic, v, { gain: (1 - 0.42 * glare * title) * smooth((d - 0.47) / 0.16) * (1 - 0.45 * smooth((g - 0.03) / 0.12)) * (1 - smooth((g - 0.3) / 0.13)), glitch: Math.max(seam, fail * (0.35 + 0.65 * Math.abs(Math.sin(st.time * 7)))), red: smooth((g - 0.03) / 0.12) });
+    st.drawScene(s.pic, v, { gain: (1 - 0.42 * glare * title) * smooth((d - 0.47) / 0.16) * (1 - 0.45 * smooth((g - 0.03) / 0.12)) * (1 - smooth((g - 0.3) / 0.13)), glitch: Math.max(seam, fail * (0.35 + 0.65 * Math.abs(Math.sin(st.time * 7)))), red: smooth((g - 0.03) / 0.12), slow: this.slow && from ? { x: lerp(from.quad[0], from.quad[2], 0.5), y: 270, r: 1750 * (1 - (1 - this.slow) ** 2) } : undefined });
     if (title > 0) {
       const top = Math.max(0, this.top(v)), q = this.phone ? box(v.x - 157, top + 118 + this.low(v), 315, 248) : this.fit(box(126, 146, 1258, 480), v);
       st.drawSprite(this.art.city, about(q, [755, 464], 1 + by ** 2 * 1.3), v, { alpha: 0.97 * title, come: this.calm ? undefined : { how: "neon", show: (d - 0.68) / 0.32 }, parallax: this.calm ? 0 : -12, tint: [1, 0.96, 0.9], behind: "light" }, s.pic);
     }
     for (const b of BOARDS) {
       const x = (this.p - stop(b.id).at) / 0.8;
-      if (x < -1 || x > 0.8) continue;
+      if (x < -1 || x > 0.8 || !this.art[b.id]) continue;
       const size = x < 0 ? 1 / (1 - x * 5.5) : 1 / (1 - x * 1.05), hot = this.hotFor[b.id], bob = this.calm ? 0 : Math.sin(st.time * 1.3) * 3;
       const q = about(this.fit(this.phone ? (b.phone.map((n, i) => (i % 2 ? n + this.low(v) : n + v.x - 755)) as Quad) : b.quad, v), b.vp, size).map((n, i) => (i % 2 ? n + bob : n)) as Quad;
       this.at[b.id] = this.toScreen(v, ...onQuad(q, ...b.sun));
-      const code = this.calm ? undefined : smooth((x + 0.4) / 0.4); // written as it comes up the road
+      const come = this.calm ? undefined : { how: "cut" as const, show: clamp01((x + 0.46) / 0.42) }, still = b === from ? smooth(this.slow) : 0, side = b.quad[0] > b.vp[0] ? -1 : 1;
       const alpha = smooth((size - 0.18) / 0.2) * (1 - smooth((x - 0.25) / 0.3)) * (1 - smooth(g / 0.12));
-      st.drawSprite(this.art[b.id], q, v, { alpha: alpha * lerp(0.96, 1, hot), code, parallax: this.calm ? 0 : -10 }, s.pic);
-      st.drawSprite(this.art[b.id], q, v, { alpha: alpha * (0.12 + 0.55 * hot), mode: "light", scan: 1, code, parallax: this.calm ? 0 : -10 }, s.pic);
+      // the box it is mounted on, seen down its side
+      if (!come || come.show > 0.5) for (let i = 4; i; i--) st.drawSprite(this.art[b.id], about(q, b.vp, 1 - 0.011 * i), v, { alpha, tint: i === 4 ? [0.02, 0.02, 0.03] : [0.05, 0.05, 0.065], flat: 1, parallax: this.calm ? 0 : -10 }, s.pic);
+      // it keeps its colours when the street loses them, and leaves copies of itself behind on the way to the panel
+      if (still) for (let i = GHOSTS.length; i; i--) st.drawSprite(this.art[b.id], about(q, b.vp, 1 - 0.018 * i * still).map((n, k) => (k % 2 ? n : n + side * 30 * i * still)) as Quad, v, { alpha: alpha * still * (1 - 0.14 * i), tint: GHOSTS[i - 1], flat: 1, parallax: -10 }, s.pic);
+      st.drawSprite(this.art[b.id], q, v, { alpha, come, split: this.calm ? 0 : 0.0045 * hot * (1 - still), tint: [0.93, 0.93, 0.93], parallax: this.calm ? 0 : -10 }, s.pic);
+      st.drawSprite(this.art[b.id], q, v, { alpha: alpha * (0.05 + 0.13 * hot), mode: "light", scan: 1, come, parallax: this.calm ? 0 : -10 }, s.pic);
       if (Math.abs(x) < 0.04) this.spot(b.id, v, q);
     }
   }

@@ -20,6 +20,8 @@ export class Sound {
   heard: (() => void) | null = null;
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  private veil!: BiquadFilterNode; // over the songs only: closed while time is slow
+  private pull = 0;
   private songs = {} as Record<Place, { el: HTMLAudioElement; gain: GainNode; rest: number }>;
   private noise!: AudioBuffer;
   private place: Place = "ring";
@@ -58,13 +60,16 @@ export class Sound {
     this.master = c.createGain();
     this.master.gain.value = LEVEL;
     this.master.connect(c.destination);
+    this.veil = c.createBiquadFilter();
+    this.veil.type = "lowpass"; this.veil.frequency.value = 20000; this.veil.Q.value = 0.6;
+    this.veil.connect(this.master);
     this.noise = c.createBuffer(1, c.sampleRate * 4, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0, b = 0; i < d.length; i++) { b = 0.97 * b + 0.03 * (Math.random() * 2 - 1); d[i] = b * 6; }
     for (const w of SONGS) {
       const first = this.first?.src.endsWith(`/${w}.m4a`), el = first ? this.first! : new Audio(HUSH), gain = c.createGain();
       gain.gain.value = first ? 1 : 0;
-      gain.connect(this.master);
+      gain.connect(this.veil);
       const join = () => { c.createMediaElementSource(el).connect(gain); el.volume = 1; };
       if (first) void c.resume().then(join); else join(); // the first song plays by itself until the mixer is awake: joined earlier, it would wait for it
       this.songs[w] = { el, gain, rest: 0 };
@@ -113,8 +118,22 @@ export class Sound {
   /** Logs settling at the camp. */
   private fire() { if (this.place === "camp") for (let i = 0; i < 3; i++) this.hiss(1400 + Math.random() * 3600, 0.03, 1.6 * Math.random(), 900, 2, Math.random() * 0.4); }
 
-  near() { const w = this.place; if (w === "ring") this.ping(196, 0.3, 0.07, "sine", 294); else if (w === "west") this.ping(170, 0.07, 0.2, "triangle", 120); else if (w === "city") this.ping(1250, 0.05, 0.05, "square", 1500); else if (w === "armoury") this.ping(660, 0.35, 0.08, "triangle", 655); else this.ping(880, 0.7, 0.05); }
-  press() { const w = this.place; if (w === "ring") { this.ping(98, 1.1, 0.3, "sine", 196); this.hiss(240, 1.2, 1.1, 1900, 0.7); } else if (w === "west") { this.ping(130, 0.13, 0.35, "triangle", 70); this.hiss(900, 0.08, 0.9, 500); } else if (w === "city") { this.ping(420, 0.16, 0.08, "square", 1680); } else if (w === "armoury") { for (const [i, f] of [440, 554.4, 659.3].entries()) this.ping(f, 0.9, 0.08, "triangle", f, i * 0.07); } else for (const [i, f] of [587.3, 880].entries()) this.ping(f, 1.4, 0.07, "sine", f, i * 0.12); }
+  near() { const w = this.place; if (w === "ring") this.ping(196, 0.3, 0.07, "sine", 294); else if (w === "west") this.ping(170, 0.07, 0.2, "triangle", 120); else if (w === "city") this.hiss(3400, 0.03, 1.1, 2200, 3); else if (w === "armoury") this.ping(660, 0.35, 0.08, "triangle", 655); else this.ping(880, 0.7, 0.05); }
+  press() { const w = this.place; if (w === "ring") { this.ping(98, 1.1, 0.3, "sine", 196); this.hiss(240, 1.2, 1.1, 1900, 0.7); } else if (w === "west") { this.ping(130, 0.13, 0.35, "triangle", 70); this.hiss(900, 0.08, 0.9, 500); } else if (w === "city") { this.ping(150, 0.09, 0.3, "sine", 62); this.hiss(2600, 0.045, 1.6, 900, 2); } else if (w === "armoury") { for (const [i, f] of [440, 554.4, 659.3].entries()) this.ping(f, 0.9, 0.08, "triangle", f, i * 0.07); } else for (const [i, f] of [587.3, 880].entries()) this.ping(f, 1.4, 0.07, "sine", f, i * 0.12); }
+  /** Time slows: the song sinks and is heard as if from under water. Then it all winds back up. */
+  slow(on: boolean) {
+    const s = this.songs.city;
+    if (!this.ctx || !s) return;
+    const to = on ? 0.58 : 1, from = s.el.playbackRate, t0 = performance.now(), len = on ? 620 : 380;
+    if (from === to) return;
+    clearInterval(this.pull);
+    s.el.preservesPitch = false; // the pitch has to fall with it
+    this.pull = window.setInterval(() => { const k = Math.min(1, (performance.now() - t0) / len); s.el.playbackRate = from + (to - from) * k * (2 - k); if (k === 1) clearInterval(this.pull); }, 16);
+    this.veil.frequency.cancelScheduledValues(this.ctx.currentTime);
+    this.veil.frequency.setTargetAtTime(on ? 620 : 20000, this.ctx.currentTime, on ? 0.16 : 0.1);
+    if (on) { this.hiss(420, 0.3, 0.8, 3200, 0.8); this.ping(118, 1.5, 0.24, "sine", 34, 0.06); this.hiss(1500, 1.1, 0.7, 130, 0.9, 0.2); }
+    else { this.ping(44, 0.34, 0.18, "sine", 128); this.hiss(260, 0.36, 0.8, 3000, 0.9); }
+  }
   page() { this.hiss(1300, 0.36, 1.8, 3600, 0.7); this.hiss(520, 0.1, 1.2, 300, 1, 0.3); }
   rush() { this.hiss(260, 0.85, 1.8, 1500, 0.8); }
 }

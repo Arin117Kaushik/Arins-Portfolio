@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { about, credits, items, me, worlds, type Item, type WorldId } from "@/lib/content";
+import { about, credits, items, me, projects, worlds, type Item, type WorldId } from "@/lib/content";
 import type { Places } from "@/journey/camp";
 import type { Journey, State } from "@/journey/journey";
 import { LENGTH, smooth, spans, worldSpan } from "@/journey/timeline";
@@ -13,6 +13,7 @@ import { Card } from "./Card";
 import { Constellation } from "./Constellation";
 import { Cursor } from "./Cursor";
 import Loader from "./Loader";
+import { Panel } from "./Panel";
 import { Calm, Halo, Mark, Note } from "./marks";
 
 const order: WorldId[] = ["west", "city", "armoury", "nest", "camp"];
@@ -75,7 +76,7 @@ export default function Site() {
     Promise.all([import("@/journey/journey"), ring]).then(([{ Journey }]) => {
       if (dead || !canvas.current) return;
       try {
-        const j = new Journey(canvas.current, { west: font("west"), city: font("city"), armoury: font("armoury"), nest: font("nest"), code: font("code") }, setS, (f) => {
+        const j = new Journey(canvas.current, { west: font("west"), city: font("city"), armoury: font("armoury"), nest: font("nest") }, setS, (f) => {
           const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000);
           last = now;
           book.current?.frame(f.book, dt, f.mouse);
@@ -106,6 +107,7 @@ export default function Site() {
   useEffect(() => { document.documentElement.dataset.world = s.world; }, [s.world]);
   useEffect(() => { const t = setTimeout(() => setDress(s.world), 180); return () => clearTimeout(t); }, [s.world]);
   useEffect(() => { sound().mix(menu ? "ring" : s.world); }, [menu, s.world]);
+  useEffect(() => { sound().slow(s.world === "city" && !!s.open && !calm); }, [s.world, s.open, calm]);
   useEffect(() => {
     const snd = sound(), hear = (snd.heard = () => setLoud(snd.live));
     snd.wake();
@@ -123,7 +125,7 @@ export default function Site() {
   useEffect(() => {
     if (!s.open) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    const away = (e: PointerEvent) => { if (!(e.target as Element).closest(".card, .spot, .rack")) close(); };
+    const away = (e: PointerEvent) => { if (!(e.target as Element).closest(".card, .tilt, .spot, .rack")) close(); };
     addEventListener("keydown", key);
     addEventListener("pointerdown", away);
     return () => { removeEventListener("keydown", key); removeEventListener("pointerdown", away); };
@@ -212,7 +214,10 @@ export default function Site() {
           </div>
         )}
 
-        {shown && <Card key={shown.id} item={shown} closing={!open} onClose={() => { sound().press(); close(); }} onGone={() => setHeld(null)} />}
+        {ring === "first" && menu && <Panel item={projects[0]} warm />}
+        {shown && (shown.world === "city"
+          ? <Panel key={shown.id} item={shown} closing={!open} onClose={() => { sound().press(); close(); }} onGone={() => setHeld(null)} onGo={(id) => { sound().press(); journey.current?.touch(id); }} />
+          : <Card key={shown.id} item={shown} closing={!open} onClose={() => { sound().press(); close(); }} onGone={() => setHeld(null)} />)}
 
         <section className="camp" data-seated={seated || undefined} ref={camp} aria-labelledby="camp-title" style={{ visibility: "hidden" }}>
           <ul onPointerDown={() => sound().press()}>

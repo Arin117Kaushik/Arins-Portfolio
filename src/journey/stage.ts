@@ -19,6 +19,8 @@ export type SceneLook = {
   quiet?: number; // 0 as recorded, 1 dark except around the light
   glitch?: number;
   red?: number;
+  /** Slowed time: how far it has spread, in picture pixels, from the thing that was pressed. */
+  slow?: { x: number; y: number; r: number };
   add?: boolean; // laid over what is already there, as light
   reveal?: Reveal;
 };
@@ -28,10 +30,11 @@ export type SpriteLook = {
   tint?: RGB;
   parallax?: number;
   scan?: number;
-  code?: number; // how much of a screen has been written, 0 to 1
+  split?: number; // how far the inks of a poster have slipped apart
+  flat?: number; // 1 is a flat ghost in the colour of the tint
   behind?: "sky" | "light"; // only over open sky, or only over the bright distance
-  /** How a title arrives, and how much of it is there. Brushed on, switched on, poured, or gathered out of light. */
-  come?: { how: "paint" | "neon" | "gold" | "mist"; show: number };
+  /** How a thing arrives, and how much of it is there. Brushed on, switched on, poured, gathered out of light, or cut in by strips. */
+  come?: { how: "paint" | "neon" | "gold" | "mist" | "cut"; show: number };
 };
 
 const VERT = `#version 300 es
@@ -49,7 +52,7 @@ float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.5453);
 
 const SCENE = COMMON + `
 uniform float uGain, uQuiet, uGlitch, uRed, uHotK, uMix, uLeftB; uniform vec4 uHot; uniform vec3 uLight, uLightC, uHotC;
-uniform int uRev; uniform vec4 uRevP;
+uniform int uRev; uniform vec4 uRevP; uniform vec3 uSlow;
 vec3 pic(sampler2D t, float left, vec2 p){                       // Catmull-Rom in five taps, then a touch of the sharpness that enlarging takes away
   vec2 size = vec2(textureSize(t, 0).x, uPic.y), q = vec2(clamp(p.x - left, 1., size.x - 1.), clamp(p.y, 1., uPic.y - 1.5));
   vec2 c = floor(q - .5) + .5, f = q - c, w0 = f*(-.5 + f*(1. - .5*f)), w1 = 1. + f*f*(-2.5 + 1.5*f), w2 = f*(.5 + f*(2. - 1.5*f)), w3 = f*f*(-.5 + .5*f);
@@ -76,6 +79,14 @@ void main(){
     float d = length(f - uRevP.xy)/uRevP.w, m = dot(g, vec3(.028, .052, .014))*.62 + exp(-d*d*3.2)*.5, t = uRevP.z;
     a = smoothstep(t*1.62 - .56, t*1.62, m)*(1. - smoothstep(.72, 1., t)); if (a <= .002) discard; c = mix(c, dot(c, vec3(.3, .55, .15))*vec3(.86, .94, 1.08), smoothstep(0., .6, t)*.8)*(1. - .55*t);
   }
+  if (uSlow.z > 0.) {                                            // time slows outwards from what was pressed: everything it has passed turns green and drags a copy of itself
+    float d = length(p - uSlow.xy), m = 1. - smoothstep(uSlow.z - 190., uSlow.z, d), edge = exp(-pow((d - uSlow.z + 70.)/52., 2.));
+    if (m > .001 || edge > .01) {
+      const vec3 Y = vec3(.3, .59, .11); vec2 away = p - uSlow.xy; float near = dot(c, Y), a = dot(one(uA, uLeft, uSlow.xy + away*(1. - .022*m)), Y), b = dot(one(uA, uLeft, uSlow.xy + away*(1. - .046*m)), Y);
+      vec3 g = vec3(.012, .06, .05) + vec3(.1, .62, .4)*pow(near, 1.25)*.62 + vec3(0., .36, .4)*a*a*.5 + vec3(.02, .1, .42)*b*b*.5;
+      c = mix(c, g, m) + vec3(.16, .95, .78)*edge*(.14 + near*.75);
+    }
+  }
   vec2 l = (p - uLight.xy)/uLight.z; float near = exp(-dot(l, l)*1.6);
   c *= uGain*mix(1., near*1.1, uQuiet); c += c*uLightC*near*uQuiet;
   if (uHotK > .001) { vec2 h = (p - uHot.xy)/uHot.zw; c += uHotC*exp(-dot(h, h)*1.3)*uHotK*(.05 + c*1.1); }
@@ -83,14 +94,21 @@ void main(){
 }`;
 
 const SPRITE = COMMON + `
-uniform sampler2D uTex; uniform mat3 uH; uniform float uAlpha, uScan; uniform vec3 uTint; uniform int uMode, uBehind, uCome; uniform float uShow, uCode; uniform vec4 uHole; uniform sampler2D uGlyph;
+uniform sampler2D uTex; uniform mat3 uH; uniform float uAlpha, uScan; uniform vec3 uTint; uniform int uMode, uBehind, uCome; uniform float uShow, uSplit, uFlat; uniform vec4 uHole;
 float soft(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main(){
   if (uMode == 3) { o = vec4(0., 0., 0., uAlpha*smoothstep(uHole.z*(1. - uHole.w), uHole.z, length(frag() - uHole.xy))); return; }
   vec2 p = toFrame(frag()), q = p - uMouse*uAmp; vec3 h = uH*vec3(q, 1.); vec2 u = h.xy/h.z;
   if (h.z <= 0. || any(lessThan(u, vec2(0.))) || any(greaterThan(u, vec2(1.)))) discard;
+  vec2 gx = dFdx(u), gy = dFdy(u); float slip = uSplit, there = 1.;
+  if (uCome == 5) {                                              // a poster: torn strips jump across until they meet
+    float band = floor(u.y*9. + 2.*floor(u.y*3.)), r = hash(vec2(band, 7.)), k = clamp(uShow*1.7 - r*.7, 0., 1.), rest = (1. - k)*(1. - k);
+    there = step(r*.5, uShow); u.x += (r > .5 ? 1. : -1.)*rest*(.35 + r); slip += rest*.09; if (u.x < 0. || u.x > 1.) discard;
+  }
   float e = 0.; if (uCome == 4) e = clamp(uShow*1.7 - abs(u.x - .5)*1.4, 0., 1.);
-  vec4 t = uCome == 4 ? texture(uTex, u, (1. - e)*5.) : texture(uTex, u); float a = uAlpha; vec3 lit = vec3(1.);
+  vec4 t = uCome == 4 ? texture(uTex, u, (1. - e)*5.) : textureGrad(uTex, u, gx, gy); float a = uAlpha*there;
+  if (slip > .0001) { t.r = textureGrad(uTex, u + vec2(slip, slip*.6), gx, gy).r; t.b = textureGrad(uTex, u - vec2(slip, slip*.6), gx, gy).b; }
+  if (uFlat > 0.) t.rgb = mix(t.rgb, vec3(.5 + .5*dot(t.rgb, vec3(.3, .59, .11))), uFlat);  vec3 lit = vec3(1.);
   if (uCome == 1) a *= smoothstep(0., .14, uShow*1.14 - u.x*.5 - soft(u*vec2(34., 46.))*.32 - soft(u*vec2(7., 90.))*.18);
   else if (uCome == 2) { // one word, then the other: two tries, then it holds. Never more than three flashes
     vec2 s = vec2(textureSize(uTex, 0)); float w = s.y*2. > s.x ? step(.5, u.y) : step(.555, u.x), k = clamp(uShow*1.45 - w*.45, 0., 1.);
@@ -98,16 +116,6 @@ void main(){
   }
   else if (uCome == 3) { float k = uShow*1.2 - u.x; a *= smoothstep(0., .05, k); lit += vec3(1.5, 1., .5)*exp(-k*k*90.)*step(uShow, .999); }
   else if (uCome == 4) a *= e*e;
-  if (uCode > 0.) { // a screen: code falls down it, and what it passes over turns into the words
-    vec2 s = vec2(textureSize(uTex, 0)), n = vec2(uCode, uCode*s.y/s.x*.75), g = u*n, c = floor(g), k = g - c;
-    float id = floor(hash(c + floor(uTime*(3. + 9.*hash(c.yx)) + hash(c)*9.)*.173)*64.), lod = clamp(log2(length(fwidth(g))*34.), 0., 3.);
-    float ink = textureLod(uGlyph, (vec2(mod(id, 8.), floor(id/8.)) + k)/8., lod).a;
-    float head = fract(uTime*(.05 + .07*hash(vec2(c.x, 1.))) + hash(vec2(c.x, 2.)))*(n.y + 24.) - c.y, rain = head > 0. ? exp(-head*.16) : 0.;
-    float age = uShow*1.42 - .62*c.y/n.y - .4*hash(vec2(c.x, 3.)) - .06*hash(c), told = smoothstep(.27, .3, age), word = max(max(t.r, t.g), t.b);
-    vec3 fresh = mix(t.rgb*1.5, vec3(.75, 1., 1.)*(.25 + word), exp(-max(age, 0.)*16.))*step(0., age)*ink + vec3(.8, .16, .13)*ink*exp(-max(age, 0.)*7.)*step(0., age);
-    float clear = 1. - smoothstep(.02, .2, dot(textureLod(uTex, (c + .5)/n, 5.).rgb, vec3(.5)));
-    t.rgb = mix(fresh + vec3(.043, .02, .027)*t.a, t.rgb, told) + vec3(.62, .13, .11)*ink*rain*clear*.6*told;
-  }
   if (uBehind == 1) { vec3 c = one(uA, uLeft, p); a *= smoothstep(.30, .46, c.b)*smoothstep(-.16, -.06, c.b - c.r); }     // the open sky is the only thing this blue or this white
   else if (uBehind == 2) { // the bright distance: whatever is dark is near, and stands in front
     float l = 0.; for (int i = 0; i < 9; i++) l += dot(one(uA, uLeft, p + (vec2(i % 3, i / 3) - 1.)*2.6), vec3(.033, .066, .012));
@@ -134,7 +142,6 @@ export class Stage {
   private night: Prog;
   readonly camp: Camp;
   private blank: WebGLTexture;
-  glyphs: WebGLTexture | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
@@ -241,6 +248,7 @@ export class Stage {
     gl.uniform4f(u.uHot, h?.x ?? 0, h?.y ?? 0, h?.rx ?? 1, h?.ry ?? 1);
     gl.uniform3fv(u.uHotC, h?.tint ?? [1, 1, 1]);
     gl.uniform1f(u.uHotK, h?.power ?? 0);
+    gl.uniform3f(u.uSlow, k.slow?.x ?? 0, k.slow?.y ?? 0, k.slow?.r ?? 0);
     gl.uniform1i(u.uRev, r.kind === "glow" ? 1 : r.kind === "sleep" ? 2 : 0);
     if (r.kind !== "all") gl.uniform4f(u.uRevP, r.x, r.y, r.r, r.soft);
     if (k.add) gl.blendFunc(gl.ONE, gl.ONE);
@@ -265,11 +273,10 @@ export class Stage {
     gl.uniform1i(u.uBehind, !pic || !k.behind ? 0 : k.behind === "sky" ? 1 : 2);
     gl.uniform1f(u.uScan, k.scan ?? 0);
     gl.uniform3fv(u.uTint, k.tint ?? [1, 1, 1]);
-    gl.uniform1i(u.uCome, k.come && k.come.show < 1 ? { paint: 1, neon: 2, gold: 3, mist: 4 }[k.come.how] : 0);
-    gl.uniform1f(u.uShow, k.come?.show ?? k.code ?? 1);
-    gl.uniform1f(u.uCode, k.code === undefined ? 0 : 64);
-    if (k.code !== undefined) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.glyphs); }
-    gl.uniform1i(u.uGlyph, 3);
+    gl.uniform1i(u.uCome, k.come && k.come.show < 1 ? { paint: 1, neon: 2, gold: 3, mist: 4, cut: 5 }[k.come.how] : 0);
+    gl.uniform1f(u.uShow, k.come?.show ?? 1);
+    gl.uniform1f(u.uSplit, k.split ?? 0);
+    gl.uniform1f(u.uFlat, k.flat ?? 0);
     gl.uniform1i(u.uMode, { paint: 0, solid: 1, light: 2 }[k.mode ?? "solid"]);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(x0, this.h - y1, x1 - x0, y1 - y0);

@@ -1,6 +1,6 @@
 import type { WorldId } from "@/lib/content";
 
-/** One small drawing per world: the traveller on the nav line, the cursor's heart and the card seal. */
+/** One small drawing per world: the traveller on the nav line and the card seal. */
 export function Mark({ world }: { world: WorldId }) {
   return (
     <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" className="mark">

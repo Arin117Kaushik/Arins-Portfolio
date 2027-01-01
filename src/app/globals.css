@@ -1,12 +1,12 @@
 /* Each world re-dresses the same few parts through these values. */
 :root, [data-world="west"], [data-world="camp"] {
-  --ink: #fbf1dc; --accent: #f0b35a; --deep: #1b0e07; --face: var(--font-book); --size: 1.08rem; --track: .01em; --case: none; --heart: #e9c48b;
+  --ink: #fbf1dc; --accent: #f0b35a; --deep: #1b0e07; --face: var(--font-book); --size: 1.08rem; --track: .01em; --case: none;
   --out: cubic-bezier(.16, 1, .3, 1); --swift: cubic-bezier(.3, .7, .2, 1);
 }
-[data-world="city"] { --ink: #f4fbff; --accent: #ff6a4a; --deep: #070b14; --face: var(--font-city-text); --size: 1.06rem; --track: .05em; --case: uppercase; --heart: #ff6a4a; }
-[data-world="armoury"] { --ink: #fff3dc; --accent: #ffb84d; --deep: #160a10; --face: var(--font-armoury); --size: 1.28rem; --track: 0; --heart: #ffcf7a; }
-[data-world="nest"] { --ink: #eaf1ff; --accent: #a9c8ff; --deep: #060a18; --face: var(--font-nest); --size: 1.16rem; --track: .04em; --heart: #dbe8ff; }
-[data-world="camp"] { --ink: #ffeeda; --accent: #ff9d4d; --deep: #05060c; --heart: #ff9d4d; }
+[data-world="city"] { --ink: #f4fbff; --accent: #ff6a4a; --deep: #070b14; --face: var(--font-city-text); --size: 1.06rem; --track: .05em; --case: uppercase; }
+[data-world="armoury"] { --ink: #fff3dc; --accent: #ffb84d; --deep: #160a10; --face: var(--font-armoury); --size: 1.28rem; --track: 0; }
+[data-world="nest"] { --ink: #eaf1ff; --accent: #a9c8ff; --deep: #060a18; --face: var(--font-nest); --size: 1.16rem; --track: .04em; }
+[data-world="camp"] { --ink: #ffeeda; --accent: #ff9d4d; --deep: #05060c; }
 
 *, *::before, *::after { box-sizing: border-box; }
 * { margin: 0; padding: 0; }
@@ -240,7 +240,6 @@ ul { list-style: none; }
 .camp line { fill: none; stroke-linecap: round; stroke-dasharray: 1; }
 .camp .faint { stroke: #d3e2ff; stroke-width: .9; stroke-opacity: .82; }
 /* the pointer keeps its flame but not its circle here: nothing is drawn around a constellation */
-body:has(.camp[data-sky] li a:hover) .cursor i { opacity: 0; }
 /* pointed at: the lines run through it once more, brighter and thicker, and the stars swell */
 .camp :is(.bold, .glow) { opacity: 0; transition: opacity .5s; }
 .camp .bold { stroke: #f4f8ff; stroke-width: 2.1; } .camp .bold circle { stroke: none; fill: #fff; } .camp .glow { stroke: #7fb0ff; stroke-width: 7; stroke-opacity: .2; }
@@ -290,10 +289,6 @@ body:has(.camp[data-sky] li a:hover) .cursor i { opacity: 0; }
 .hush { position: absolute; z-index: 2; top: 1.1rem; right: clamp(1rem, 2.6vw, 2.4rem); width: 44px; height: 44px; display: grid; place-items: center; transition: opacity .45s, color .25s; }
 .hush:hover { color: #9fe4ff; }
 .told { margin-top: 1.25rem; min-height: 2.8em; font-style: italic; font-weight: 400; font-size: .92rem; line-height: 1.45; letter-spacing: .03em; color: #c9dbe5; }
-.loader:not([data-away]) ~ .cursor { color: #eaf8ff; }
-.loader:not([data-away]) ~ .cursor .mark { opacity: 0; }
-.loader:not([data-away]) ~ .cursor i { opacity: 1; scale: .62; border: 1.5px solid; border-radius: 50%; rotate: 0deg; clip-path: none; box-shadow: none; background: radial-gradient(currentColor 2px, transparent 2.6px); }
-.loader:not([data-away]) ~ .cursor[data-hot] i { scale: .9; }
 @media (max-aspect-ratio: 1/1) {
   .menu { top: auto; bottom: max(1.6rem, env(safe-area-inset-bottom)); translate: none; }
   .who { margin-bottom: 1.2rem; }
@@ -307,20 +302,20 @@ body:has(.loader[data-warm][data-drawn]) :is(.book, .camp) { visibility: visible
 
 .nightfall { position: fixed; inset: 0; z-index: 65; background: #060a1c; animation: night .45s ease-in both; }
 @keyframes night { from { opacity: 0; } }
-.cursor { position: fixed; z-index: 70; left: 0; top: 0; pointer-events: none; opacity: 0; color: var(--heart); display: none; }
+/* the everyday arrow, cut from what each world is made of. One sheet: a column per world, the lit arrows in the row below */
+.cursor { position: fixed; z-index: 70; left: 0; top: 0; pointer-events: none; opacity: 0; display: none; --of: 1; }
 [data-cursor] .cursor { display: block; }
 [data-cursor], [data-cursor] a, [data-cursor] button { cursor: none; }
-.cursor .mark { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .85)); transition: scale .35s var(--out), rotate .6s var(--out); }
-.cursor i { position: absolute; left: -21px; top: -21px; width: 42px; height: 42px; border: 1.5px solid currentColor; border-radius: 50%; scale: .4; opacity: 0; transition: scale .4s var(--out), opacity .25s, rotate .6s var(--out); filter: drop-shadow(0 0 2px rgb(0 0 0 / .7)); }
-.cursor[data-hot] .mark { rotate: 90deg; scale: .72; }
-.cursor[data-hot] i { scale: 1; opacity: 1; }
-.cursor[data-down] i { scale: .72; }
-[data-world="west"] .cursor i { border-style: dashed; }
-[data-world="city"] .cursor i { border-radius: 0; border-width: 2px; clip-path: polygon(0 0, 32% 0, 32% 100%, 0 100%, 0 0, 68% 0, 100% 0, 100% 100%, 68% 100%, 68% 0); }
-[data-world="city"] .cursor[data-hot] .mark { rotate: 0deg; }
-[data-world="armoury"] .cursor i { border-radius: 0; rotate: 45deg; }
-[data-world="nest"] .cursor i { box-shadow: 0 0 22px 6px rgb(169 200 255 / .5); }
-[data-world="nest"] .cursor[data-hot] .mark, [data-world="camp"] .cursor[data-hot] .mark { rotate: 0deg; }
+.cursor i, .cursor i::after { position: absolute; width: 38px; height: 41.45px; background: url(/cursors.webp) calc(var(--of) * -38px) 0 / 228px 82.9px; }
+.cursor i { left: -4.3px; top: -3.5px; transform-origin: 4.3px 3.5px; transition: scale .16s var(--out); }
+.cursor i::after { content: ""; inset: 0; background-position-y: -41.45px; opacity: 0; transition: opacity .18s; }
+.cursor[data-hot] i::after { opacity: 1; }
+.cursor[data-down] i { scale: .88; }
+[data-world="city"] .cursor { --of: 2; }
+[data-world="armoury"] .cursor { --of: 3; }
+[data-world="nest"] .cursor { --of: 4; }
+[data-world="camp"] .cursor { --of: 5; }
+.loader:not([data-away]) ~ .cursor { --of: 0; }
 
 /* ------------------------------------------------------------ work page */
 @property --open { syntax: "<number>"; inherits: false; initial-value: 1; }

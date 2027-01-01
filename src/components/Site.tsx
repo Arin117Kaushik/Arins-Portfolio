@@ -263,7 +263,7 @@ export default function Site() {
           onUp={() => up.current?.()} onOpen={() => { setMenu(false); if (journey.current) journey.current.free = journey.current.seen = true; }}
           onShut={() => { if (journey.current) journey.current.seen = false; }} onGone={() => setRing(null)} />
       )}
-      <div className="cursor" ref={cursor} aria-hidden="true"><Mark world={s.world} /><i /></div>
+      <div className="cursor" ref={cursor} aria-hidden="true"><i /></div>
       {leaving && <div className="nightfall" />}
       <noscript><style>{".loader{display:none}"}</style><div className="plain-note"><p>{me.line}</p><a href="/work">View my work</a></div></noscript>
     </>
